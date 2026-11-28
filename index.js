@@ -1,3 +1,5 @@
+const passport = require('passport');
+const GoogleStrategy = require('passport-google-oauth20').Strategy;
 const session = require('express-session');
 const PgStore = require('connect-pg-simple')(session);
 const express = require('express');
@@ -54,10 +56,15 @@ pool.query(`
 pool.query(`
   CREATE TABLE IF NOT EXISTS kiosk_customers (
     id SERIAL PRIMARY KEY,
-    phone TEXT UNIQUE NOT NULL,
+    phone TEXT UNIQUE,
     name TEXT NOT NULL
   )
-`).catch(err => {
+`).then(() => pool.query(`
+  ALTER TABLE kiosk_customers
+    ADD COLUMN IF NOT EXISTS google_id TEXT UNIQUE,
+    ADD COLUMN IF NOT EXISTS email TEXT,
+    ALTER COLUMN phone DROP NOT NULL
+`)).catch(err => {
   console.error('Could not create kiosk_customers table:', err);
 });
 
@@ -111,41 +118,52 @@ app.get('/user', async (req, res) => {
   }
 });
 
-const normPhone = p => (p || '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
+// -------------------- GOOGLE LOGIN --------------------
 
-app.get('/login', (req, res) => {
-  res.render('login', { error: null, phone: '', needName: false });
-});
+app.use(passport.initialize());
 
-app.post('/login', async (req, res, next) => {
+passport.use(new GoogleStrategy({
+  clientID: process.env.GOOGLE_CLIENT_ID,
+  clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+  callbackURL: process.env.GOOGLE_CALLBACK_URL
+}, async (accessToken, refreshToken, profile, done) => {
   try {
-    const phone = normPhone(req.body.phone);
-    const name = (req.body.name || '').trim();
+    const email = profile.emails?.[0]?.value || null;
+    const name = profile.displayName || 'Customer';
 
-    if (phone.length !== 10) {
-      return res.status(400).render('login', {
-        error: 'Enter a 10-digit phone number.', phone: req.body.phone || '', needName: false });
-    }
+    let { rows } = await pool.query(
+      'SELECT id, name FROM kiosk_customers WHERE google_id = $1', [profile.id]);
 
-    let { rows } = await pool.query('SELECT id, name FROM kiosk_customers WHERE phone = $1', [phone]);
-    let customer = rows[0];
-
-    if (!customer) {
-      if (!name) return res.render('login', { error: null, phone, needName: true });
+    if (!rows.length) {
       ({ rows } = await pool.query(
-        'INSERT INTO kiosk_customers (phone, name) VALUES ($1, $2) RETURNING id, name', [phone, name]));
-      customer = rows[0];
+        `INSERT INTO kiosk_customers (google_id, email, name)
+         VALUES ($1, $2, $3) RETURNING id, name`,
+        [profile.id, email, name]));
     }
+    done(null, rows[0]);
+  } catch (err) {
+    done(err);
+  }
+}));
 
+// Send the customer to Google
+app.get('/auth/google',
+  passport.authenticate('google', { scope: ['profile', 'email'], session: false }));
+
+// Google sends them back here
+app.get('/auth/google/callback',
+  passport.authenticate('google', { session: false, failureRedirect: '/kiosk' }),
+  (req, res, next) => {
+    const customer = { id: req.user.id, name: req.user.name };
     req.session.regenerate(err => {
       if (err) return next(err);
-      req.session.customer = { id: customer.id, name: customer.name };
+      req.session.customer = customer;
       res.redirect('/kiosk');
     });
-  } catch (e) { next(e); }
-});
+  });
 
-app.post('/logout', (req, res) => req.session.destroy(() => res.redirect('/login')));
+app.post('/logout', (req, res) =>
+  req.session.destroy(() => res.redirect('/kiosk')));
 
 app.get('/kiosk', (req, res) => {
   res.render('kiosk', { customer: req.session.customer || null });
