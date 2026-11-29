@@ -389,7 +389,7 @@ app.post('/api/orders', async (req, res) => {
 });
 
 // kitchen display
-/*
+
 app.get('/api/kitchen/orders', async(req, res) => {
   try{
     const {rows} = await pool.query(`SELECT o.id, o.source, o.order_time AS created_at, m.name, i.size, i.sugar, i.ice, i.toppings FROM kiosk_orders o JOIN kiosk_order_items i ON i.order_id = o.id JOIN menu_items m ON m.id = i.menu_item_id WHERE o.status ='open' ORDER by o.order_time ASC, o.id ASC, i.id ASC`);
@@ -425,7 +425,7 @@ app.post('/api/kitchen/orders/:id/complete', async (req, res) => {
     res.status(500).json({error: 'Could not complete Order'});
   }
 });
-*/
+
 //bobabot
 app.post('/api/chat', async(req, res) => {
   try{
