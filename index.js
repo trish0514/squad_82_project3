@@ -92,14 +92,30 @@ pool.query(`
   )
 `)).catch(err => console.error('Could not create kiosk order tables:', err));
 
-// Gracefully close the PostgreSQL pool when stopping the app
+// close the PostgreSQL pool when stopping the app
 process.on('SIGINT', async () => {
   await pool.end();
   console.log('Application successfully shut down');
   process.exit(0);
 });
 
-// -------------------- HOME / OTHER PAGES --------------------
+// counts paid vs. redeemed drinks for a customer
+async function getRewards(db, customerId) {
+  const { rows: [c] } = await db.query(`
+    SELECT COUNT(*) FILTER (WHERE NOT COALESCE(i.is_reward, false)) AS paid,
+           COUNT(*) FILTER (WHERE COALESCE(i.is_reward, false))     AS redeemed
+    FROM kiosk_order_items i
+    JOIN kiosk_orders o ON o.id = i.order_id
+    WHERE o.customer_id = $1`, [customerId]);
+
+  const paid = Number(c.paid);
+  const redeemed = Number(c.redeemed);
+  const freeDrinks = Math.max(Math.floor(paid / 10) - redeemed, 0);
+  const filled = freeDrinks > 0 ? 10 : paid % 10;
+  return { paid, redeemed, freeDrinks, filled };
+}
+
+// Home/other pages
 
 app.get('/', (req, res) => {
   res.render('hub');
@@ -118,7 +134,7 @@ app.get('/user', async (req, res) => {
   }
 });
 
-// -------------------- GOOGLE LOGIN --------------------
+// Google login
 
 app.use(passport.initialize());
 
@@ -165,8 +181,12 @@ app.get('/auth/google/callback',
 app.post('/logout', (req, res) =>
   req.session.destroy(() => res.redirect('/kiosk')));
 
-app.get('/kiosk', (req, res) => {
-  res.render('kiosk', { customer: req.session.customer || null });
+app.get('/kiosk', async (req, res, next) => {
+  const customer = req.session.customer || null;
+  try {
+    const rewards = customer ? await getRewards(pool, customer.id) : { freeDrinks: 0 };
+    res.render('kiosk', { customer, freeDrinks: rewards.freeDrinks });
+  } catch (e) { next(e); }
 });
 
 app.get('/welcome', async (req, res, next) => {
@@ -188,17 +208,7 @@ app.get('/welcome', async (req, res, next) => {
       LIMIT 3`, [customer.id]);
 
     // paid drinks vs. free drinks already redeemed
-    const { rows: [c] } = await pool.query(`
-      SELECT COUNT(*) FILTER (WHERE NOT COALESCE(i.is_reward, false)) AS paid,
-             COUNT(*) FILTER (WHERE COALESCE(i.is_reward, false))     AS redeemed
-      FROM kiosk_order_items i
-      JOIN kiosk_orders o ON o.id = i.order_id
-      WHERE o.customer_id = $1`, [customer.id]);
-
-    const paid = Number(c.paid);
-    const redeemed = Number(c.redeemed);
-    const freeDrinks = Math.max(Math.floor(paid / 10) - redeemed, 0);
-    const filled = freeDrinks > 0 ? 10 : paid % 10;   // full cup while a reward is waiting
+    const { filled, freeDrinks } = await getRewards(pool, customer.id);
 
     res.render('welcome', { customer, orders, filled, freeDrinks });
   } catch (e) { next(e); }
@@ -313,29 +323,54 @@ app.get('/api/menu', async (req, res) => {
 });
 
 app.post('/api/orders', async (req, res) => {
-  const { source, items, subtotal, tax, total } = req.body;
+  const { source, items } = req.body;
   if (!Array.isArray(items) || !items.length) {
     return res.status(400).json({ error: 'Empty order' });
   }
   const customerId = req.session.customer ? req.session.customer.id : null;
+  const round2 = n => Math.round(n * 100) / 100;
 
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+
+    // Lock the customer row so two orders can't redeem the same reward at once
+    let redeemFirst = false;
+    if (customerId) {
+      await client.query('SELECT id FROM kiosk_customers WHERE id = $1 FOR UPDATE', [customerId]);
+      const { freeDrinks } = await getRewards(client, customerId);
+      redeemFirst = freeDrinks > 0;
+    }
+
+    // First drink is free if a reward is available; the server computes all totals
+    const lines = items.map((i, idx) => ({
+      ...i,
+      isReward: redeemFirst && idx === 0,
+      price: redeemFirst && idx === 0 ? 0 : Number(i.price)
+    }));
+    const subtotal = round2(lines.reduce((s, l) => s + l.price, 0));
+    const tax = round2(subtotal * 0.0825);
+    const total = round2(subtotal + tax);
+
     const o = await client.query(
       `INSERT INTO kiosk_orders (customer_id, source, subtotal, tax, total)
        VALUES ($1,$2,$3,$4,$5) RETURNING id`,
       [customerId, source || 'kiosk', subtotal, tax, total]);
     const orderId = o.rows[0].id;
 
-    for (const i of items) {
+    for (const l of lines) {
       await client.query(
-        `INSERT INTO kiosk_order_items (order_id, menu_item_id, size, sugar, ice, toppings, price)
-         VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-        [orderId, i.id, i.size, i.sugar, i.ice, i.toppings, i.price]);
+        `INSERT INTO kiosk_order_items
+           (order_id, menu_item_id, size, sugar, ice, toppings, price, is_reward)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+        [orderId, l.id, l.size, l.sugar, l.ice, l.toppings, l.price, l.isReward]);
     }
+
+    // Re-check so the kiosk knows if another free drink is waiting
+    const after = customerId ? await getRewards(client, customerId) : { freeDrinks: 0 };
+
     await client.query('COMMIT');
-    res.json({ orderNumber: orderId });
+    res.json({ orderNumber: orderId, redeemed: redeemFirst, freeDrinks: after.freeDrinks });
   } catch (e) {
     await client.query('ROLLBACK');
     console.error(e);
