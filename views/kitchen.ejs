@@ -161,7 +161,7 @@
             card.dataset.id = order.id;
             card.querySelector('.order-number').textContent = 'Order #' + order.id;
             card.querySelector('.order-source').textContent = order.source == 'pos' ? 'Cashier': order.source === 'kiosk' ? 'Kiosk' : order.source;
-            card.querySelector('order.time').textContent = new Date(order.created_at).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
+            card.querySelector('.order-time').textContent = new Date(order.created_at).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
         
             const list = card.querySelector('.order-details');
             for(const item of order.items){
@@ -174,8 +174,53 @@
                 list.appendChild(li);
             }
 
-            
+            const btn = card.querySelector('.complete');
+            btn.setAttribute('aria-label', 'Complete Order' + order.id);
+            btn.addEventListener('click', () => complete_order(order.id, btn));
+            return card;
         }
+
+        function render(orders){
+            orders_containers.replaceChildren(...orders.map(build_card));
+            order_count.textContent = orders.length + (orders.length == 1 ? 'order' : 'orders');
+            order_status.textContent = orders.length ? 'Updated' + new Date().toLocaleDateString() : 'No Active Orders.';
+        }
+
+        async function load_orders() {
+            if(request_running){
+                return;
+            }
+            request_running = true;
+            try{
+                const r = await fetch('/api/kitchen/orders');
+                if(!r.ok){
+                    throw new Error('HTTP ' + r.status);
+                }    
+                render(await r.json());
+            } catch (e) {
+                console.error(e);
+                order_status.textContent = 'Could not load errors. Retrying...';
+            } finally {
+                request_running = false;
+            }
+        }
+
+        async function complete_order(id, btn) {
+            btn.disabled = true;
+            try{
+                const r = await fetch('/api/kitchen/orders/' + id + '/complete', {method: 'POST'});
+                if(!r.ok){
+                    throw new Error('HTTP ' + r.status);
+                }
+                await load_orders();
+            } catch(e){
+                console.error(e);
+                btn.disabled = false;
+                order_status.textContent = 'Could not complete order ' + id + '.';
+            }
+        }
+        load_orders();
+        setInterval(load_orders, 3000);
     </script>
 
 </html>
