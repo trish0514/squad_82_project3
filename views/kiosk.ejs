@@ -82,7 +82,7 @@
   #rewardNote{margin:0 20px 8px;padding:10px 12px;border-radius:10px;background:#e6f4ec;color:var(--accent);font-weight:800;font-size:.8em}
 </style>
 </head>
-<body>
+<body data-free="<%= freeDrinks %>">
 <div id="rotate" role="alert">Please rotate your device to landscape to place an order.</div>
 <div class="app">
   <header>
@@ -139,7 +139,7 @@
 const MENU_URL = '/api/menu';
 const ORDER_URL = '/api/orders';
 const TAX = 0.0825;
-let FREE_DRINKS = 0;
+let FREE_DRINKS = Number(document.body.dataset.free) || 0;
 const lineCost = k => (FREE_DRINKS > 0 && k === 0) ? 0 : cart[k].price;
 
 const CATS = [
