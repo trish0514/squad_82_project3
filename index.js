@@ -158,7 +158,7 @@ app.get('/auth/google/callback',
     req.session.regenerate(err => {
       if (err) return next(err);
       req.session.customer = customer;
-      res.redirect('/kiosk');
+      res.redirect('/welcome');
     });
   });
 
@@ -167,6 +167,41 @@ app.post('/logout', (req, res) =>
 
 app.get('/kiosk', (req, res) => {
   res.render('kiosk', { customer: req.session.customer || null });
+});
+
+app.get('/welcome', async (req, res, next) => {
+  const customer = req.session.customer;
+  if (!customer) return res.redirect('/kiosk');
+
+  try {
+    // last 3 orders with their drinks
+    const { rows: orders } = await pool.query(`
+      SELECT o.id, o.order_time, o.total,
+             json_agg(json_build_object('name', m.name, 'size', i.size, 'is_reward', i.is_reward)
+                      ORDER BY i.id) AS items
+      FROM kiosk_orders o
+      JOIN kiosk_order_items i ON i.order_id = o.id
+      JOIN menu_items m ON m.id = i.menu_item_id
+      WHERE o.customer_id = $1
+      GROUP BY o.id
+      ORDER BY o.order_time DESC
+      LIMIT 3`, [customer.id]);
+
+    // paid drinks vs. free drinks already redeemed
+    const { rows: [c] } = await pool.query(`
+      SELECT COUNT(*) FILTER (WHERE NOT COALESCE(i.is_reward, false)) AS paid,
+             COUNT(*) FILTER (WHERE COALESCE(i.is_reward, false))     AS redeemed
+      FROM kiosk_order_items i
+      JOIN kiosk_orders o ON o.id = i.order_id
+      WHERE o.customer_id = $1`, [customer.id]);
+
+    const paid = Number(c.paid);
+    const redeemed = Number(c.redeemed);
+    const freeDrinks = Math.max(Math.floor(paid / 10) - redeemed, 0);
+    const filled = freeDrinks > 0 ? 10 : paid % 10;   // full cup while a reward is waiting
+
+    res.render('welcome', { customer, orders, filled, freeDrinks });
+  } catch (e) { next(e); }
 });
 
 app.get('/cashier', (req, res) => {

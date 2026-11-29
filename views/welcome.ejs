@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BobaWorld – Welcome</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=Nunito+Sans:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#fafafa;--card:#fff;--ink:#1a1a1a;--muted:#666;--accent:#2f6f4f;--line:#ddd;--tea:#c98a5b}
+*{box-sizing:border-box}
+body{margin:0;font:400 20px/1.4 "Nunito Sans",system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+h1,h2{font-family:"Bricolage Grotesque","Trebuchet MS",sans-serif;margin:0;line-height:1.1}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.wrap{max-width:1000px;margin:0 auto;padding:32px 24px}
+h1{font-size:2.4em;font-weight:800;margin-bottom:24px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px 24px}
+section h2{font-size:1.3em;margin-bottom:14px}
+ul{list-style:none;margin:0;padding:0}
+.order{padding:12px 0;border-bottom:1px solid var(--line)}
+.order:last-child{border-bottom:0}
+.order .top{display:flex;justify-content:space-between;font-weight:700}
+.order .items{font-size:.8em;color:var(--muted)}
+.muted{color:var(--muted)}
+.cup{text-align:center}
+.cup svg{width:170px;height:auto}
+.pearls{display:flex;justify-content:center;gap:6px;margin:10px 0}
+.pearl{width:16px;height:16px;border-radius:50%;border:2px solid var(--ink);background:#fff}
+.pearl.on{background:var(--ink)}
+.reward{font-weight:800;color:var(--accent);font-size:1.1em}
+.actions{display:flex;gap:12px;margin-top:24px}
+.btn{display:inline-flex;align-items:center;min-height:56px;padding:0 24px;border-radius:10px;border:1px solid var(--ink);background:transparent;font:inherit;font-weight:800;color:var(--ink);text-decoration:none;cursor:pointer}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Hello, <%= customer.name.split(' ')[0] %>!</h1>
+
+  <div class="cols">
+    <section aria-labelledby="ordersTitle">
+      <h2 id="ordersTitle">Your recent orders</h2>
+      <% if (orders.length) { %>
+        <ul>
+          <% orders.forEach(o => { %>
+            <li class="order">
+              <div class="top">
+                <span><%= new Date(o.order_time).toLocaleDateString('en-US', {month:'short', day:'numeric'}) %> · Order #<%= o.id %></span>
+                <span>$<%= Number(o.total).toFixed(2) %></span>
+              </div>
+              <div class="items">
+                <%= o.items.map(i => i.name + (i.is_reward ? ' (free)' : '')).join(', ') %>
+              </div>
+            </li>
+          <% }) %>
+        </ul>
+      <% } else { %>
+        <p class="muted">No orders yet. Your first drink starts your rewards cup!</p>
+      <% } %>
+    </section>
+
+    <section class="cup" aria-labelledby="rewardsTitle">
+      <h2 id="rewardsTitle">Your rewards cup</h2>
+      <% const fillTop = 122 - 92 * filled / 10; %>
+      <svg viewBox="0 0 100 135" role="img" aria-label="Rewards cup: <%= filled %> of 10 drinks">
+        <defs>
+          <clipPath id="cupClip"><path d="M14 30 L22 112 Q23 122 34 122 H66 Q77 122 78 112 L86 30 Z"/></clipPath>
+        </defs>
+        <rect x="60" y="2" width="6" height="32" rx="3" fill="#2f6f4f" transform="rotate(10 63 34)"/>
+        <path d="M14 30 L22 112 Q23 122 34 122 H66 Q77 122 78 112 L86 30 Z" fill="#fff"/>
+        <g clip-path="url(#cupClip)">
+          <rect x="0" y="<%= fillTop %>" width="100" height="<%= 122 - fillTop %>" fill="#c98a5b"/>
+        </g>
+        <path d="M14 30 L22 112 Q23 122 34 122 H66 Q77 122 78 112 L86 30 Z" fill="none" stroke="#3b2a20" stroke-width="3"/>
+        <rect x="10" y="22" width="80" height="10" rx="5" fill="#fff" stroke="#3b2a20" stroke-width="3"/>
+      </svg>
+
+      <div class="pearls" aria-hidden="true">
+        <% for (let i = 0; i < 10; i++) { %><span class="pearl <%= i < filled ? 'on' : '' %>"></span><% } %>
+      </div>
+
+      <% if (freeDrinks > 0) { %>
+        <p class="reward">You've earned a free drink!<%= freeDrinks > 1 ? ' (' + freeDrinks + ' available)' : '' %></p>
+      <% } else { %>
+        <p><strong><%= filled %> of 10</strong> drinks<br>
+        <span class="muted"><%= 10 - filled %> more until your free drink</span></p>
+      <% } %>
+    </section>
+  </div>
+
+  <div class="actions">
+    <a class="btn primary" href="/kiosk">Start ordering</a>
+    <form method="POST" action="/logout" style="margin:0"><button class="btn" type="submit">Log out</button></form>
+  </div>
+</div>
+</body>
+</html>
