@@ -36,7 +36,8 @@ app.use(session({
   cookie: {
     httpOnly: true,
     sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production'
+    secure: process.env.NODE_ENV === 'production',
+    maxAge: 1000 * 60 * 60 * 8
   }
 }));
 
@@ -89,7 +90,9 @@ pool.query(`
     price NUMERIC(8,2),
     is_reward BOOLEAN DEFAULT FALSE
   )
-`)).catch(err => console.error('Could not create kiosk order tables:', err));
+`)).then(() => pool.query(
+  "ALTER TABLE kiosk_orders ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'open'"
+)).catch(err => console.error('Could not create kiosk order tables:', err));
 
 // close the PostgreSQL pool when stopping the app
 process.on('SIGINT', async () => {
@@ -117,8 +120,7 @@ async function getRewards(db, customerId) {
 // Home/other pages
 
 app.get('/', (req, res) => {
-  res.clearCookie('connect.sid');
-  req.session.destroy(() => res.render('hub'));
+  res.render('hub');
 });
 
 app.get('/user', async (req, res) => {
@@ -133,15 +135,6 @@ app.get('/user', async (req, res) => {
     res.status(500).send('Database error');
   }
 });
-
-app.get('/login', (req, res) => {
-  res.set('Cache-Control', 'no-store');
-  res.clearCookie('connect.sid');
-  req.session.destroy(() => res.render('login'));
-});
-
-app.post('/logout', (req, res) =>
-  req.session.destroy(() => res.redirect('/login')));
 
 // Google login
 
@@ -177,7 +170,7 @@ app.get('/auth/google',
 
 // Google sends them back here
 app.get('/auth/google/callback',
-  passport.authenticate('google', { session: false, failureRedirect: '/login' }),
+  passport.authenticate('google', { session: false, failureRedirect: '/kiosk' }),
   (req, res, next) => {
     const customer = { id: req.user.id, name: req.user.name };
     req.session.regenerate(err => {
@@ -388,15 +381,45 @@ app.post('/api/orders', async (req, res) => {
     client.release();
   }
 });
-/*
-app.get('/api/kitchen/orders', async(req, res) =>{
+
+// kitchen display
+
+app.get('/api/kitchen/orders', async(req, res) => {
   try{
-    const {rows} = await pool.query('SELECT o.id, o.source, o.order_time AS created_at, json_agg(json_build_object('name', m.name, 'quantity', 1, 'customizations', concat_ws('.', NULLIF(i.size,''),'Sugar: '  || NULLIF(i.sugar, ''), 'Ice: '|| NULLIF(i.ice, ''), NULLIF(array_to_string(i.toppings, ', '), ''))
-                                    
-    );
+    const {rows} = await pool.query(`SELECT o.id, o.source, o.order_time AS created_at, m.name, i.size, i.sugar, i.ice, i.toppings FROM kiosk_orders o JOIN kiosk_order_items i ON i.order_id = o.id JOIN menu_items m ON m.id = i.menu_item_id WHERE o.status ='open' ORDER by o.order_time ASC, o.id ASC, i.id ASC`);
+    const byId = new Map();
+    for (const r of rows){
+      if(!byId.has(r.id)){
+        byId.set(r.id, {id: r.id, source: r.source, created_at: r.created_at, items: []});
+      }
+      byId.get(r.id).items.push({
+        name: r.name,
+        size: r.size,
+        sugar: r.sugar,
+        ice: r.ice,
+        toppings: r.toppings || []
+      });
+    }
+    res.json([...byId.values()]);
+  } catch(e){
+    console.error(e);
+    res.status(500).json({error: 'Could not load kitchen orders'});
   }
-}
-*/
+});
+
+app.post('/api/kitchen/orders/:id/complete', async (req, res) => {
+  try{
+    const {rowCount} = await pool.query("UPDATE kiosk_orders SET status = 'complete' WHERE id = $1", [req.params.id]);
+    if(!rowCount){
+      return res.status(404).json({error: 'Order not found'});
+    }
+    res.json({ok: true});
+  } catch(e){
+    console.error(e);
+    res.status(500).json({error: 'Could not complete Order'});
+  }
+});
+
 //bobabot
 app.post('/api/chat', async(req, res) => {
   try{
