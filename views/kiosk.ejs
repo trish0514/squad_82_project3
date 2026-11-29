@@ -222,7 +222,7 @@ function totals(){
 }
 function renderCart(){
   $('cart').innerHTML = cart.length ? cart.map((i,k)=>
-    `<li><strong>${i.name}</strong><span>${lineCost(k)===0 ? 'FREE' : money(i.price)}</span>
+    `<li><strong>${i.name}</strong><span>${money(lineCost(k))}</span>
       <span class="opts">${i.size}, ${i.sugar} sugar, ${i.ice}${i.toppings.length?', '+i.toppings.join(', '):''}</span>
       <button class="rm" data-k="${k}" aria-label="Remove ${i.name}">Remove</button></li>`).join('')
     : '<li class="empty">Your order is empty. Pick a drink to begin.</li>';
