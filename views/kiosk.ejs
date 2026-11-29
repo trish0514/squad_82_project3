@@ -96,8 +96,8 @@
     <% } %>
 
     <div class="tools" role="group" aria-label="Navigation">
-      <a class="btn" href="/">Back to hub</a>
       <% if (customer) { %>
+        <a class="btn" href="/welcome">My rewards</a>
         <form method="POST" action="/logout" style="margin:0">
           <button type="submit">Log out</button>
         </form>
