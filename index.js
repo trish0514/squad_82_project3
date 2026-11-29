@@ -36,8 +36,7 @@ app.use(session({
   cookie: {
     httpOnly: true,
     sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
-    maxAge: 1000 * 60 * 60 * 8
+    secure: process.env.NODE_ENV === 'production'
   }
 }));
 
@@ -118,7 +117,8 @@ async function getRewards(db, customerId) {
 // Home/other pages
 
 app.get('/', (req, res) => {
-  res.render('hub');
+  res.clearCookie('connect.sid');
+  req.session.destroy(() => res.render('hub'));
 });
 
 app.get('/user', async (req, res) => {
