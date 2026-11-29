@@ -123,6 +123,12 @@ app.get('/', (req, res) => {
   res.render('hub');
 });
 
+app.get('/login', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.clearCookie('connect.sid');
+  req.session.destroy(() => res.render('login'));
+});
+
 app.get('/user', async (req, res) => {
   try {
     const queryRes = await pool.query('SELECT * FROM teammembers;');
@@ -170,7 +176,7 @@ app.get('/auth/google',
 
 // Google sends them back here
 app.get('/auth/google/callback',
-  passport.authenticate('google', { session: false, failureRedirect: '/kiosk' }),
+  passport.authenticate('google', { session: false, failureRedirect: '/login' }),
   (req, res, next) => {
     const customer = { id: req.user.id, name: req.user.name };
     req.session.regenerate(err => {
@@ -181,7 +187,7 @@ app.get('/auth/google/callback',
   });
 
 app.post('/logout', (req, res) =>
-  req.session.destroy(() => res.redirect('/kiosk')));
+  req.session.destroy(() => res.redirect('/login')));
 
 app.get('/kiosk', async (req, res, next) => {
   const customer = req.session.customer || null;
