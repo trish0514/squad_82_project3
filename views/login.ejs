@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BobaWorld – Welcome</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=Nunito+Sans:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#fafafa;--card:#fff;--ink:#1a1a1a;--muted:#666;--accent:#2f6f4f;--line:#ddd}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font:400 20px/1.4 "Nunito Sans",system-ui,sans-serif;background:var(--bg);color:var(--ink);display:flex;align-items:center;justify-content:center}
+h1{font-family:"Bricolage Grotesque","Trebuchet MS",sans-serif;font-weight:800;font-size:3em;line-height:1.1;margin:0 0 8px}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.card{width:min(480px,92vw);background:var(--card);border:1px solid var(--line);border-radius:16px;padding:40px 32px;text-align:center}
+.sub{color:var(--muted);margin:0 0 28px}
+.btn{display:flex;align-items:center;justify-content:center;min-height:64px;border-radius:10px;border:1px solid var(--ink);font:inherit;font-weight:800;color:var(--ink);text-decoration:none;background:transparent}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.or{color:var(--muted);margin:14px 0;font-size:.8em}
+</style>
+</head>
+<body>
+  <main class="card">
+    <h1>BobaWorld</h1>
+    <p class="sub">Sign in to earn rewards, or just start ordering.</p>
+    <a class="btn primary" href="/auth/google">Sign in with Google</a>
+    <p class="or">or</p>
+    <a class="btn" href="/kiosk">Continue as guest</a>
+  </main>
+</body>
+</html>

@@ -269,8 +269,13 @@ async function placeOrder(){
       <div class="num" aria-label="Order number ${num}">#${num}</div>
       <p>Listen for your number at the counter.</p>
       ${d.redeemed ? '<p><strong>Your free drink was redeemed!</strong></p>' : ''}
-      <div class="actions" style="justify-content:center"><button class="add" id="ok">Start a new order</button></div></div>`;
-    $('dlg').showModal(); $('ok').onclick = () => $('dlg').close();
+      <div class="actions" style="justify-content:center">
+              <button id="exit">Exit</button>
+              <button class="add" id="ok">Start a new order</button>
+            </div></div>`;
+      $('dlg').showModal();
+      $('ok').onclick = () => $('dlg').close();
+      $('exit').onclick = () => { location.href = '/login'; };
     cart = []; renderCart();
   }catch(e){
     console.error('Order failed', e);

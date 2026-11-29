@@ -134,6 +134,15 @@ app.get('/user', async (req, res) => {
   }
 });
 
+app.get('/login', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.clearCookie('connect.sid');
+  req.session.destroy(() => res.render('login'));
+});
+
+app.post('/logout', (req, res) =>
+  req.session.destroy(() => res.redirect('/login')));
+
 // Google login
 
 app.use(passport.initialize());
@@ -168,7 +177,7 @@ app.get('/auth/google',
 
 // Google sends them back here
 app.get('/auth/google/callback',
-  passport.authenticate('google', { session: false, failureRedirect: '/kiosk' }),
+  passport.authenticate('google', { session: false, failureRedirect: '/login' }),
   (req, res, next) => {
     const customer = { id: req.user.id, name: req.user.name };
     req.session.regenerate(err => {
