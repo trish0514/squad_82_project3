@@ -154,7 +154,7 @@
         
         let request_running = false;
         function describe(item){
-            return [item.size, item.sugar ? 'Sugar: ' + item.sugar : '', item.ice ? 'Ice: ' + item.ice : '', item.toppings && item.toppings.length ? 'Toppings: ' + item.toppings.join(', '): ''].filter(Boolean).join(' . ');
+            return [item.size, item.sugar ? 'Sugar: ' + item.sugar : '', item.ice ? 'Ice: ' + item.ice : '', item.toppings && item.toppings.length ? 'Toppings: ' + item.toppings.join(', '): ''].filter(Boolean).join(', ');
         }
 
         function build_card(order){
