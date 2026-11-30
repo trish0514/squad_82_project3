@@ -107,6 +107,10 @@
                 border-radius: 10px;
                 font-weight: 800;
             }
+            .inventory{margin:0 0 14px; background:var(--card); border:1px solid var(--line); border-radius:12px;padding: 6px 14px}
+            .inventory summary{font-weight: 700; cursor: pointer; min-height: 44px; display: flex; align-items: center}
+            .inventory-list{list-style: none; margin: 8px 0 0; padding: 0;  display: grid; grid-template-columns:repeat(auto-fill,minmax(220px, 1fr)); gap: 6px 16px; max-height: 160px; overflow: auto}
+            .inventory-list li.low{font-weight: 800; color: #8a1c1c;}
         </style>
     </head>
     <body>
@@ -123,6 +127,11 @@
                     <span id="order_count"></span>
                 </div>
                 <p class="sub" id="order_status" role="status">Connecting to orders...</p>
+
+                <details class = "inventory" open>
+                    <summary id = "inventory_summary">Inventory: loading...</summary>
+                    <ul class="inventory-list" id="inventory-list"></ul>
+                </details>
                 <div class="orders" id="orders"></div>
             </main>
 
@@ -220,6 +229,38 @@
                 order_status.textContent = 'Could not complete order ' + id + '.';
             }
         }
+
+        const inventory_summary = document.getElementsById('inventory_summary');
+        const inventory_list = document.getElementById('inventory_list');
+        let last_inventory = null;
+
+        async function load_inventory(){
+            try{
+                const r = await fetch('/api/kitchen/inventory');
+                if(!r.ok){
+                    throw new Error('HTTP ' + r.status);
+                }
+                const items = await r.json();
+                const snapshot = json.stringfly(items);
+                if(snapshot === last_inventory){
+                    return;
+                }
+                last_inventory = snapshot;
+                const low = items.filter(i => i.low).length;
+                inventory_summary.textContent = low ? 'Inventory: ' + low + ' low' : 'Inventory: all stocked';
+                inventory_list.replaceChildren(...items.map(i => {
+                    const li = document.createElement('li');
+                    li.classname = i.low ? 'low' : '';
+                    li.textContent = (i.low ? 'LOW · ' : '') + i.name + ': ' + i.quantity.toLocaleTimeString();
+                    return li;
+                }));
+            } catch(e) {
+                console.error(e);
+                last_inventory = null;
+                inventory_summary.textContent = 'Inventory unavailable'
+            }
+        }
+
         load_orders();
         setInterval(load_orders, 3000);
     </script>
