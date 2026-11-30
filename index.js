@@ -707,7 +707,7 @@ app.get('/api/kitchen/inventory', async(req, res) => {
       console.error(e);
       res.status(500).json({error: "Could not load inventory"}); 
   }
-})
+});
 
 //bobabot
 app.post('/api/chat', async(req, res) => {
