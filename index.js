@@ -53,7 +53,6 @@ pool.query(`
   console.error('Could not create menu_items table:', err);
 });
 
-	
 // Inventory ingredients (used by the Inventory card and the Restock report)
 pool.query(`
   CREATE TABLE IF NOT EXISTS ingredients (
@@ -304,34 +303,246 @@ async function managerData(overrides = {}) {
 // Re-render the dashboard with a message instead of a bare error page
 async function managerError(res, err, message) {
   console.error(err);
-   try {
-   try {
-    const { rows: items } = await pool.query(
+  try {
     res.status(400).render('manager', await managerData({ message }));
-      'SELECT * FROM menu_items ORDER BY id'
   } catch (e) {
-    );
     console.error(e);
     res.status(500).send(message);
   }
 }
- 
- 
-    // This creates the choices for the sales-report dropdown.
+
 const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '');
-    const menuChoices = [
 const money2 = n => Number(n).toFixed(2);
-      'All',
 
-      ...items.map(item => item.name)
 app.get('/manager', async (req, res) => {
-    ];
   try {
-
     res.render('manager', await managerData());
   } catch (err) {
     console.error(err);
     res.status(500).send('Database error');
+  }
+});
+
+// ---------- Inventory ----------
+
+app.post('/manager/inventory/add', async (req, res) => {
+  const name = (req.body.name || '').trim();
+  try {
+    await pool.query(
+      'INSERT INTO ingredients (name, quantity) VALUES ($1, $2)',
+      [name, req.body.quantity]
+    );
+    res.redirect('/manager');
+  } catch (err) {
+    managerError(res, err, err.code === '23505'
+      ? `"${name}" is already in the inventory.`
+      : 'Could not add that ingredient.');
+  }
+});
+
+app.post('/manager/inventory/update/:id', async (req, res) => {
+  try {
+    await pool.query(
+      'UPDATE ingredients SET quantity = $1 WHERE id = $2',
+      [req.body.quantity, req.params.id]
+    );
+    res.redirect('/manager');
+  } catch (err) {
+    managerError(res, err, 'Could not update that ingredient.');
+  }
+});
+
+// ---------- Employees ----------
+
+app.post('/manager/employees/add', async (req, res) => {
+  const { first_name, last_name, role } = req.body;
+  try {
+    await pool.query(
+      'INSERT INTO employees (first_name, last_name, role) VALUES ($1, $2, $3)',
+      [first_name, last_name, role]
+    );
+    res.redirect('/manager');
+  } catch (err) {
+    managerError(res, err, 'Could not add that employee.');
+  }
+});
+
+app.post('/manager/employees/update/:id', async (req, res) => {
+  const { first_name, last_name, role } = req.body;
+  try {
+    await pool.query(
+      `UPDATE employees SET first_name = $1, last_name = $2, role = $3
+       WHERE id = $4`,
+      [first_name, last_name, role, req.params.id]
+    );
+    res.redirect('/manager');
+  } catch (err) {
+    managerError(res, err, 'Could not update that employee.');
+  }
+});
+
+app.post('/manager/employees/remove/:id', async (req, res) => {
+  try {
+    await pool.query('DELETE FROM employees WHERE id = $1', [req.params.id]);
+    res.redirect('/manager');
+  } catch (err) {
+    managerError(res, err, 'Could not remove that employee.');
+  }
+});
+
+// ---------- Reports ----------
+
+// Sales report: quantity + revenue per day per item, with a total row
+app.get('/manager/reports/sales', async (req, res) => {
+  const salesStart = req.query.start || '';
+  const salesEnd = req.query.end || '';
+  const salesItem = req.query.item || 'All';
+
+  try {
+    if ((salesStart && !isDate(salesStart)) || (salesEnd && !isDate(salesEnd)) ||
+        (salesStart && salesEnd && salesStart > salesEnd)) {
+      return res.render('manager', await managerData({
+        salesStart, salesEnd, salesItem,
+        message: 'Sales report: please enter a valid date range (start must not be after end).'
+      }));
+    }
+
+    const { rows } = await pool.query(
+      `SELECT to_char(o.order_time::date, 'YYYY-MM-DD') AS date,
+              m.name AS item,
+              COUNT(*)::int AS quantity,
+              COALESCE(SUM(i.price), 0) AS revenue
+       FROM kiosk_order_items i
+       JOIN kiosk_orders o ON o.id = i.order_id
+       JOIN menu_items m ON m.id = i.menu_item_id
+       WHERE ($1::date IS NULL OR o.order_time::date >= $1::date)
+         AND ($2::date IS NULL OR o.order_time::date <= $2::date)
+         AND ($3 = 'All' OR m.name = $3)
+       GROUP BY o.order_time::date, m.id, m.name
+       ORDER BY o.order_time::date, m.name`,
+      [salesStart || null, salesEnd || null, salesItem]
+    );
+
+    const salesRows = rows.map(r => ({ ...r, revenue: Number(r.revenue) }));
+    if (salesRows.length) {
+      salesRows.push({
+        date: 'Total',
+        item: salesItem === 'All' ? 'All items' : salesItem,
+        quantity: salesRows.reduce((s, r) => s + r.quantity, 0),
+        revenue: salesRows.reduce((s, r) => s + r.revenue, 0),
+        total: true
+      });
+    }
+
+    res.render('manager', await managerData({ salesStart, salesEnd, salesItem, salesRows }));
+  } catch (err) {
+    managerError(res, err, 'Could not run the sales report.');
+  }
+});
+
+// X-report: hourly orders and sales for one day (read-only)
+app.get('/manager/reports/x', async (req, res) => {
+  const xDate = req.query.date || '';
+
+  try {
+    if (!isDate(xDate)) {
+      return res.render('manager', await managerData({
+        xDate, message: 'X-Report: please choose a valid date.'
+      }));
+    }
+
+    const { rows } = await pool.query(
+      `SELECT EXTRACT(HOUR FROM order_time)::int AS hr,
+              COUNT(*)::int AS orders,
+              COALESCE(SUM(subtotal), 0) AS sales,
+              COALESCE(SUM(tax), 0) AS tax,
+              COALESCE(SUM(total), 0) AS total
+       FROM kiosk_orders
+       WHERE order_time::date = $1::date
+       GROUP BY hr
+       ORDER BY hr`,
+      [xDate]
+    );
+
+    const xReportRows = rows.map(r => ({
+      hourLabel: `${r.hr % 12 || 12}:00 ${r.hr < 12 ? 'AM' : 'PM'}`,
+      orders: r.orders,
+      sales: Number(r.sales),
+      peak: false
+    }));
+
+    let xReportTotalsLabel = `No orders found for ${xDate}.`;
+    if (xReportRows.length) {
+      const peak = xReportRows.reduce((a, b) => (b.sales > a.sales ? b : a));
+      peak.peak = true;
+      const sum = key => rows.reduce((s, r) => s + Number(r[key]), 0);
+      xReportTotalsLabel =
+        `Totals for ${xDate}: ${sum('orders')} orders | $${money2(sum('sales'))} sales | ` +
+        `$${money2(sum('tax'))} tax | $${money2(sum('total'))} total | ` +
+        `Peak hour: ${peak.hourLabel}`;
+    }
+
+    res.render('manager', await managerData({ xDate, xReportRows, xReportTotalsLabel }));
+  } catch (err) {
+    managerError(res, err, 'Could not run the X-report.');
+  }
+});
+
+// Restock report: ingredients below their minimum quantity
+app.get('/manager/reports/restock', async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT name,
+              quantity AS "current",
+              minimum_quantity AS "minimum",
+              (minimum_quantity - quantity) AS shortfall
+       FROM ingredients
+       WHERE quantity < minimum_quantity
+       ORDER BY (minimum_quantity - quantity) DESC, name`
+    );
+
+    const restockRows = rows.map(r => ({
+      name: r.name,
+      current: Number(r.current),
+      minimum: Number(r.minimum),
+      shortfall: Number(r.shortfall)
+    }));
+
+    res.render('manager', await managerData({ restockRows }));
+  } catch (err) {
+    managerError(res, err, 'Could not run the restock report.');
+  }
+});
+
+// Product usage report: orders per day for each menu item (drawn as a time series)
+app.get('/manager/reports/usage', async (req, res) => {
+  const usageStart = req.query.start || '';
+  const usageEnd = req.query.end || '';
+
+  try {
+    if (!isDate(usageStart) || !isDate(usageEnd) || usageStart > usageEnd) {
+      return res.render('manager', await managerData({
+        usageStart, usageEnd,
+        message: 'Product usage: please enter a valid date range (start must not be after end).'
+      }));
+    }
+
+    const { rows } = await pool.query(
+      `SELECT to_char(o.order_time::date, 'YYYY-MM-DD') AS date,
+              m.name AS menu_item,
+              COUNT(*)::int AS amount_sold
+       FROM kiosk_order_items i
+       JOIN kiosk_orders o ON o.id = i.order_id
+       JOIN menu_items m ON m.id = i.menu_item_id
+       WHERE o.order_time::date BETWEEN $1::date AND $2::date
+       GROUP BY o.order_time::date, m.id, m.name
+       ORDER BY o.order_time::date, m.name`,
+      [usageStart, usageEnd]
+    );
+
+    res.render('manager', await managerData({ usageStart, usageEnd, usageRows: rows }));
+  } catch (err) {
+    managerError(res, err, 'Could not run the product usage report.');
   }
 });
 
