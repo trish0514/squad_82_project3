@@ -22,6 +22,10 @@
   header h1{font-size:1.5em;font-weight:800;flex:1}
   header .tag{font-size:.8em;color:var(--muted)}
   .tools{display:flex;gap:10px}
+  .zoom{display:flex;align-items:center;gap:8px;font-weight:700;font-size:.8em;white-space:nowrap}
+  .zoom input{width:110px;accent-color:var(--ink);cursor:pointer}
+  .zoom output{min-width:3.4em;text-align:right}
+  header{font-size:20px}
   .tools button{background:transparent;border:1px solid var(--ink);border-radius:8px;padding:0 16px;font-weight:700;font-size:.8em}
   .tools button[aria-pressed=true]{background:var(--ink);color:#fff}
   .tools a.btn{display:flex;align-items:center;min-height:56px;padding:0 16px;border:1px solid var(--ink);border-radius:8px;font-weight:700;font-size:.8em;color:var(--ink);text-decoration:none}
@@ -106,7 +110,10 @@
     </div>
     <%-include('partials/translate')%>
     <div class="tools" role="group" aria-label="Accessibility options">
-      <button id="txt" aria-pressed="false">Larger text</button>
+      <label class="zoom" for="zoom">Text size
+        <input type="range" id="zoom" min="75" max="150" step="5" value="100" aria-valuetext="100%">
+        <output id="zoomVal" for="zoom">100%</output>
+      </label>
       <button id="hc" aria-pressed="false">High contrast</button>
       <button id="tts" aria-pressed="false">Read aloud</button>
     </div>
@@ -295,8 +302,9 @@ $('cart').onclick = e => { const b = e.target.closest('.rm'); if(b){ cart.splice
 $('clear').onclick = () => { cart = []; renderCart(); };
 $('pay').onclick = placeOrder;
 $('hc').onclick = e => { const on = document.body.classList.toggle('hc'); e.currentTarget.setAttribute('aria-pressed', on); };
-$('txt').onclick = e => { const on = e.currentTarget.getAttribute('aria-pressed')!=='true';
-  document.documentElement.style.setProperty('--fs', on ? '24px' : '20px'); e.currentTarget.setAttribute('aria-pressed', on); };
+$('zoom').oninput = e => { const v = e.target.value;
+  document.documentElement.style.setProperty('--fs', (v / 100 * 20) + 'px');
+  $('zoomVal').textContent = v + '%'; e.target.setAttribute('aria-valuetext', v + '%'); };
 
 (async function init(){
   try{

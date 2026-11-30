@@ -84,14 +84,12 @@ pool.query(`
 pool.query(`
   CREATE TABLE IF NOT EXISTS kiosk_customers (
     id SERIAL PRIMARY KEY,
-    phone TEXT UNIQUE,
     name TEXT NOT NULL
   )
 `).then(() => pool.query(`
   ALTER TABLE kiosk_customers
     ADD COLUMN IF NOT EXISTS google_id TEXT UNIQUE,
-    ADD COLUMN IF NOT EXISTS email TEXT,
-    ALTER COLUMN phone DROP NOT NULL
+    ADD COLUMN IF NOT EXISTS email TEXT
 `)).catch(err => {
   console.error('Could not create kiosk_customers table:', err);
 });

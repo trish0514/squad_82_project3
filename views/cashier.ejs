@@ -30,6 +30,9 @@ button{font:inherit;color:inherit;cursor:pointer;min-height:48px}
 header{grid-column:1/-1;display:flex;align-items:center;gap:16px;padding:10px 20px;background:var(--card);border-bottom:1px solid var(--line)}
 header h1{font-size:1.4em;font-weight:800;flex:1}
 .tools{display:flex;gap:8px}
+.zoom{display:flex;align-items:center;gap:8px;font-weight:700;font-size:.8em;white-space:nowrap}
+.zoom input{width:110px;accent-color:var(--ink);cursor:pointer}
+.zoom output{min-width:3.4em;text-align:right}
 .tools button,.chip{background:transparent;border:1px solid var(--ink);border-radius:8px;padding:0 14px;font-weight:700;font-size:.85em}
 [aria-pressed=true],nav [aria-current=true]{background:var(--ink)!important;color:#fff!important}
 nav{padding:12px 8px;display:flex;flex-direction:column;gap:6px;border-right:1px solid var(--line);background:var(--card)}
@@ -78,7 +81,10 @@ footer{grid-column:1/-1;display:flex;justify-content:space-between;padding:6px 2
     <h1>BobaWorld</h1>
     <%-include('partials/translate')%>
     <div class="tools" role="group" aria-label="Accessibility options">
-      <button id="txt" aria-pressed="false">Larger text</button>
+      <label class="zoom" for="zoom">Text size
+        <input type="range" id="zoom" min="75" max="150" step="5" value="100" aria-valuetext="100%">
+        <output id="zoomVal" for="zoom">100%</output>
+      </label>
       <button id="hc" aria-pressed="false">High contrast</button>
     </div>
   </header>
@@ -250,8 +256,9 @@ footer{grid-column:1/-1;display:flex;justify-content:space-between;padding:6px 2
   }
   $('pay').onclick = placeOrder;
   $('hc').onclick = e => { const on = document.body.classList.toggle('hc'); e.currentTarget.setAttribute('aria-pressed', on); };
-  $('txt').onclick = e => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true';
-    document.documentElement.style.setProperty('--fs', on ? '19px' : '16px'); e.currentTarget.setAttribute('aria-pressed', on); };
+  $('zoom').oninput = e => { const v = e.target.value;
+    document.documentElement.style.setProperty('--fs', (v / 100 * 16) + 'px');
+    $('zoomVal').textContent = v + '%'; e.target.setAttribute('aria-valuetext', v + '%'); };
   const tick = () => $('clock').textContent = new Date().toLocaleString('en-US', {weekday:'short', month:'short', day:'numeric', year:'numeric', hour:'numeric', minute:'2-digit'});
   tick(); setInterval(tick, 30000); refresh(); loadMenu();
 </script>
