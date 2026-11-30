@@ -55,18 +55,18 @@ pool.query(`
 
 // Inventory ingredients (used by the Inventory card and the Restock report)
 pool.query(`
-  CREATE TABLE IF NOT EXISTS ingredients (
+  CREATE TABLE IF NOT EXISTS inventory_items (
     id SERIAL PRIMARY KEY,
     name TEXT NOT NULL UNIQUE,
     quantity NUMERIC(10,2) NOT NULL DEFAULT 0 CHECK (quantity >= 0),
     minimum_quantity NUMERIC(10,2) NOT NULL DEFAULT 10 CHECK (minimum_quantity >= 0)
   )
 `).then(() => pool.query(`
-  ALTER TABLE ingredients
+  ALTER TABLE inventory_items
     ADD COLUMN IF NOT EXISTS quantity NUMERIC(10,2) NOT NULL DEFAULT 0,
     ADD COLUMN IF NOT EXISTS minimum_quantity NUMERIC(10,2) NOT NULL DEFAULT 10
 `)).catch(err => {
-  console.error('Could not create ingredients table:', err);
+  console.error('Could not create inventory_items table:', err);
 });
 
 // Employees (used by the Employees card)
@@ -264,7 +264,7 @@ app.get('/kitchen', (req, res) => {
 async function managerData(overrides = {}) {
   const [{ rows: items }, { rows: ingredients }, { rows: employees }] = await Promise.all([
     pool.query('SELECT * FROM menu_items ORDER BY id'),
-    pool.query('SELECT id, name, quantity FROM ingredients ORDER BY name'),
+    pool.query('SELECT id, name, quantity FROM inventory_items ORDER BY name'),
     pool.query(`SELECT id, first_name AS "firstName", last_name AS "lastName", role
                 FROM employees ORDER BY id`)
   ]);
@@ -329,7 +329,7 @@ app.post('/manager/inventory/add', async (req, res) => {
   const name = (req.body.name || '').trim();
   try {
     await pool.query(
-      'INSERT INTO ingredients (name, quantity) VALUES ($1, $2)',
+      'INSERT INTO inventory_items (name, quantity) VALUES ($1, $2)',
       [name, req.body.quantity]
     );
     res.redirect('/manager');
@@ -343,7 +343,7 @@ app.post('/manager/inventory/add', async (req, res) => {
 app.post('/manager/inventory/update/:id', async (req, res) => {
   try {
     await pool.query(
-      'UPDATE ingredients SET quantity = $1 WHERE id = $2',
+      'UPDATE inventory_items SET quantity = $1 WHERE id = $2',
       [req.body.quantity, req.params.id]
     );
     res.redirect('/manager');
@@ -496,7 +496,7 @@ app.get('/manager/reports/restock', async (req, res) => {
               quantity AS "current",
               minimum_quantity AS "minimum",
               (minimum_quantity - quantity) AS shortfall
-       FROM ingredients
+       FROM inventory_items
        WHERE quantity < minimum_quantity
        ORDER BY (minimum_quantity - quantity) DESC, name`
     );
