@@ -701,7 +701,7 @@ app.get('/api/kitchen/inventory', async(req, res) => {
         name: r.name, 
         quantity: Number(r.quantity),
         minimum: Number(r.minimum_quantity),
-        low: Number(r.quantity < Number(r.minimum_quantity)) 
+        low: Number(r.quantity) < Number(r.minimum_quantity)) 
       })));
   } catch(e){
       console.error(e);
