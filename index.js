@@ -53,6 +53,35 @@ pool.query(`
   console.error('Could not create menu_items table:', err);
 });
 
+	
+// Inventory ingredients (used by the Inventory card and the Restock report)
+pool.query(`
+  CREATE TABLE IF NOT EXISTS ingredients (
+    id SERIAL PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    quantity NUMERIC(10,2) NOT NULL DEFAULT 0 CHECK (quantity >= 0),
+    minimum_quantity NUMERIC(10,2) NOT NULL DEFAULT 10 CHECK (minimum_quantity >= 0)
+  )
+`).then(() => pool.query(`
+  ALTER TABLE ingredients
+    ADD COLUMN IF NOT EXISTS quantity NUMERIC(10,2) NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS minimum_quantity NUMERIC(10,2) NOT NULL DEFAULT 10
+`)).catch(err => {
+  console.error('Could not create ingredients table:', err);
+});
+
+// Employees (used by the Employees card)
+pool.query(`
+  CREATE TABLE IF NOT EXISTS employees (
+    id SERIAL PRIMARY KEY,
+    first_name TEXT NOT NULL,
+    last_name TEXT NOT NULL,
+    role TEXT NOT NULL
+  )
+`).catch(err => {
+  console.error('Could not create employees table:', err);
+});
+
 pool.query(`
   CREATE TABLE IF NOT EXISTS kiosk_customers (
     id SERIAL PRIMARY KEY,
