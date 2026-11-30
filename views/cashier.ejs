@@ -157,7 +157,7 @@ footer{grid-column:1/-1;display:flex;justify-content:space-between;padding:6px 2
     $('cats').innerHTML = CATS.map((c, i) => `<button data-c="${i}" aria-current="${i === 0}">${esc(c)}</button>`).join('');
     $('menu').innerHTML = CATS.map((c, i) => `<section id="sec-${i}"><h2>${esc(c)}</h2><div class="grid">` +
       MENU.filter(m => m.category === c).map(m =>
-        `<button class="drink" data-id="${esc(m.id)}" aria-label="${esc(m.name)}, ${money(m.price)}. Add to order.">
+        `<button class="drink" data-id="${esc(m.id)}">
           ${drinkImage(m)}<h3>${esc(m.name)}</h3><small>${esc(m.desc)}</small><span class="price">${money(m.price)}</span></button>`).join('') +
       `</div></section>`).join('');
   }
