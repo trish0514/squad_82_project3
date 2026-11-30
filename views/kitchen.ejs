@@ -130,7 +130,7 @@
 
                 <details class = "inventory" open>
                     <summary id = "inventory_summary">Inventory: loading...</summary>
-                    <ul class="inventory-list" id="inventory-list"></ul>
+                    <ul class="inventory-list" id="inventory_list"></ul>
                 </details>
                 <div class="orders" id="orders"></div>
             </main>
@@ -185,7 +185,7 @@
             }
 
             const btn = card.querySelector('.complete');
-            btn.setAttribute('aria-label', 'Complete Order' + order.id);
+            btn.setAttribute('aria-label', 'Complete Order ' + order.id);
             btn.addEventListener('click', () => complete_order(order.id, btn));
             return card;
         }
@@ -209,7 +209,7 @@
                 render(await r.json());
             } catch (e) {
                 console.error(e);
-                order_status.textContent = 'Could not load errors. Retrying...';
+                order_status.textContent = 'Could not load orders. Retrying...';
             } finally {
                 request_running = false;
             }
@@ -230,7 +230,7 @@
             }
         }
 
-        const inventory_summary = document.getElementsById('inventory_summary');
+        const inventory_summary = document.getElementById('inventory_summary');
         const inventory_list = document.getElementById('inventory_list');
         let last_inventory = null;
 
@@ -241,7 +241,7 @@
                     throw new Error('HTTP ' + r.status);
                 }
                 const items = await r.json();
-                const snapshot = json.stringfly(items);
+                const snapshot = JSON.stringfly(items);
                 if(snapshot === last_inventory){
                     return;
                 }
@@ -250,8 +250,8 @@
                 inventory_summary.textContent = low ? 'Inventory: ' + low + ' low' : 'Inventory: all stocked';
                 inventory_list.replaceChildren(...items.map(i => {
                     const li = document.createElement('li');
-                    li.classname = i.low ? 'low' : '';
-                    li.textContent = (i.low ? 'LOW · ' : '') + i.name + ': ' + i.quantity.toLocaleTimeString();
+                    li.className = i.low ? 'low' : '';
+                    li.textContent = (i.low ? 'LOW · ' : '') + i.name + ': ' + i.quantity.toLocaleString();
                     return li;
                 }));
             } catch(e) {
@@ -263,6 +263,8 @@
 
         load_orders();
         setInterval(load_orders, 3000);
+        load_inventory();
+        setInterval(load_inventory, 5000);
     </script>
 
 </html>
