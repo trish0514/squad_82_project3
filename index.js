@@ -71,14 +71,14 @@ pool.query(`
 
 // Employees (used by the Employees card)
 pool.query(`
-  CREATE TABLE IF NOT EXISTS employees (
+  CREATE TABLE IF NOT EXISTS staff_members (
     id SERIAL PRIMARY KEY,
     first_name TEXT NOT NULL,
     last_name TEXT NOT NULL,
     role TEXT NOT NULL
   )
 `).catch(err => {
-  console.error('Could not create employees table:', err);
+  console.error('Could not create staff_members table:', err);
 });
 
 pool.query(`
@@ -266,7 +266,7 @@ async function managerData(overrides = {}) {
     pool.query('SELECT * FROM menu_items ORDER BY id'),
     pool.query('SELECT id, name, quantity FROM inventory_items ORDER BY name'),
     pool.query(`SELECT id, first_name AS "firstName", last_name AS "lastName", role
-                FROM employees ORDER BY id`)
+                FROM staff_members ORDER BY id`)
   ]);
 
   return {
@@ -358,7 +358,7 @@ app.post('/manager/employees/add', async (req, res) => {
   const { first_name, last_name, role } = req.body;
   try {
     await pool.query(
-      'INSERT INTO employees (first_name, last_name, role) VALUES ($1, $2, $3)',
+      'INSERT INTO staff_members (first_name, last_name, role) VALUES ($1, $2, $3)',
       [first_name, last_name, role]
     );
     res.redirect('/manager');
@@ -371,7 +371,7 @@ app.post('/manager/employees/update/:id', async (req, res) => {
   const { first_name, last_name, role } = req.body;
   try {
     await pool.query(
-      `UPDATE employees SET first_name = $1, last_name = $2, role = $3
+      `UPDATE staff_members SET first_name = $1, last_name = $2, role = $3
        WHERE id = $4`,
       [first_name, last_name, role, req.params.id]
     );
@@ -383,7 +383,7 @@ app.post('/manager/employees/update/:id', async (req, res) => {
 
 app.post('/manager/employees/remove/:id', async (req, res) => {
   try {
-    await pool.query('DELETE FROM employees WHERE id = $1', [req.params.id]);
+    await pool.query('DELETE FROM staff_members WHERE id = $1', [req.params.id]);
     res.redirect('/manager');
   } catch (err) {
     managerError(res, err, 'Could not remove that employee.');
