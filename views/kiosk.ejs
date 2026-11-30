@@ -108,6 +108,7 @@
     <div class="tools" role="group" aria-label="Accessibility options">
       <button id="txt" aria-pressed="false">Larger text</button>
       <button id="hc" aria-pressed="false">High contrast</button>
+      <button id="tts" aria-pressed="false">Read aloud</button>
     </div>
   </header>
   <nav id="cats" aria-label="Menu categories"></nav>
@@ -198,7 +199,7 @@ function drinkImage(drink) {
   return `
     <img
       src="${imagePath}"
-      alt="${drink.name}"
+      alt=""
       onerror="this.onerror=null; this.src='/images/default-boba.webp';">
   `;
 }
@@ -211,7 +212,7 @@ function renderGrid(){
   const c = CATS.find(x => x.id===cat);
   $('catTitle').textContent = c.name; $('catSub').textContent = c.sub;
   $('grid').innerHTML = MENU.filter(m => m.category===cat).map(m =>
-    `<button class="drink" data-id="${m.id}" aria-label="${m.name}, ${money(m.price)}. Customize and add.">
+    `<button class="drink" data-id="${m.id}">
       ${drinkImage(m)}<h3>${m.name}</h3><small>${m.desc||''}</small><span class="price">${money(m.price)}</span></button>`).join('');
 }
 function totals(){
@@ -313,6 +314,27 @@ $('txt').onclick = e => { const on = e.currentTarget.getAttribute('aria-pressed'
   }catch(e){ /* keep built-in menu */ }
   renderCats(); renderGrid(); renderCart();
 })();
+//read aloud
+let tts = false;
+function say(text){
+  if (!tts || !text) return;
+  speechSynthesis.cancel();
+  speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+}
+$('tts').onclick = e => {
+  tts = !tts;
+  e.currentTarget.setAttribute('aria-pressed', tts);
+  say('Read aloud is on');
+
+};
+document.addEventListener('focusin', e => {
+  const label = e.target.getAttribute('aria-label') || e.target.innerText;
+  say(label.trim());
+});
+
+
+
+
 </script>
 
 <!--bobabot-->
