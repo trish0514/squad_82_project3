@@ -434,6 +434,56 @@
       background: #e5f5e8;
     }
 
+    .line-chart {
+      margin-top: 18px;
+      padding: 16px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: white;
+    }
+
+    .line-chart h3 {
+      margin: 0 0 8px;
+      color: var(--primary-dark);
+      font-size: 0.95rem;
+    }
+
+    .line-chart svg {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    .line-chart .grid-line { stroke: #f0e5dd; stroke-width: 1; }
+    .line-chart .axis-text { fill: var(--muted); font-size: 11px; }
+    .line-chart .value-text { fill: var(--primary-dark); font-size: 11px; font-weight: bold; }
+    .line-chart .area { fill: rgba(216, 139, 85, 0.18); stroke: none; }
+    .line-chart .line { fill: none; stroke: var(--primary); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+    .line-chart .dot { fill: white; stroke: var(--primary); stroke-width: 2.5; }
+
+    .line-chart .series-line { fill: none; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+
+    .chart-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 18px;
+      margin-top: 10px;
+      font-size: 0.85rem;
+    }
+
+    .chart-legend span {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .chart-legend i {
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+      display: inline-block;
+    }
+
     .footer {
       padding: 20px;
       color: var(--muted);
@@ -809,6 +859,73 @@
           </form>
 
           <% if (salesRows) { %>
+            <%
+              // Daily revenue (all items added together), filling days with no sales with 0
+              const dayTotals = {};
+              salesRows.filter(r => !r.total).forEach(r => {
+                dayTotals[r.date] = (dayTotals[r.date] || 0) + Number(r.revenue);
+              });
+              const dayKeys = Object.keys(dayTotals).sort();
+              const toUtc = s => { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d); };
+              const DAY = 86400000;
+              const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+              const shortDate = k => { const p = k.split('-'); return MONTHS[Number(p[1]) - 1] + ' ' + Number(p[2]); };
+              let pts = [];
+              if (dayKeys.length) {
+                const first = toUtc(salesStart || dayKeys[0]);
+                const last = toUtc(salesEnd || dayKeys[dayKeys.length - 1]);
+                if ((last - first) / DAY <= 365) {
+                  for (let t = first; t <= last; t += DAY) {
+                    const key = new Date(t).toISOString().slice(0, 10);
+                    pts.push({ key, v: dayTotals[key] || 0 });
+                  }
+                } else {
+                  pts = dayKeys.map(k => ({ key: k, v: dayTotals[k] }));
+                }
+              }
+              const W = 800, H = 280, L = 58, R = 24, T = 24, B = 44;
+              const maxV = Math.max(...pts.map(p => p.v), 0);
+              const rough = (maxV || 1) / 4;
+              const mag = Math.pow(10, Math.floor(Math.log10(rough)));
+              const norm = rough / mag;
+              const step = (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 5 ? 5 : 10) * mag;
+              const yMax = step * Math.ceil((maxV || 1) / step);
+              const xAt = i => pts.length === 1 ? (L + W - R) / 2 : L + i * (W - L - R) / (pts.length - 1);
+              const yAt = v => T + (1 - v / yMax) * (H - T - B);
+              const labelEvery = Math.ceil(pts.length / 8);
+              const linePath = pts.map((p, i) => (i ? 'L' : 'M') + xAt(i).toFixed(1) + ' ' + yAt(p.v).toFixed(1)).join(' ');
+              const areaPath = linePath + ' L' + xAt(pts.length - 1).toFixed(1) + ' ' + yAt(0).toFixed(1) +
+                               ' L' + xAt(0).toFixed(1) + ' ' + yAt(0).toFixed(1) + ' Z';
+            %>
+            <% if (pts.length) { %>
+              <div class="line-chart">
+                <h3>Daily revenue</h3>
+                <svg viewBox="0 0 <%= W %> <%= H %>" role="img" aria-label="Line chart of daily revenue over the selected date range">
+                  <% for (let g = 0; g <= 4; g++) { const gv = step * g; if (gv > yMax) break; %>
+                    <line class="grid-line" x1="<%= L %>" x2="<%= W - R %>" y1="<%= yAt(gv).toFixed(1) %>" y2="<%= yAt(gv).toFixed(1) %>"></line>
+                    <text class="axis-text" x="<%= L - 8 %>" y="<%= (yAt(gv) + 4).toFixed(1) %>" text-anchor="end">$<%= gv %></text>
+                  <% } %>
+
+                  <% if (pts.length > 1) { %>
+                    <path class="area" d="<%= areaPath %>"></path>
+                    <path class="line" d="<%= linePath %>"></path>
+                  <% } %>
+
+                  <% pts.forEach((p, i) => { %>
+                    <circle class="dot" cx="<%= xAt(i).toFixed(1) %>" cy="<%= yAt(p.v).toFixed(1) %>" r="4.5">
+                      <title><%= shortDate(p.key) %>: $<%= p.v.toFixed(2) %></title>
+                    </circle>
+                    <% if (pts.length <= 14) { %>
+                      <text class="value-text" x="<%= xAt(i).toFixed(1) %>" y="<%= (yAt(p.v) - 10).toFixed(1) %>" text-anchor="middle">$<%= p.v.toFixed(2) %></text>
+                    <% } %>
+                    <% if (i % labelEvery === 0) { %>
+                      <text class="axis-text" x="<%= xAt(i).toFixed(1) %>" y="<%= H - 16 %>" text-anchor="middle"><%= shortDate(p.key) %></text>
+                    <% } %>
+                  <% }) %>
+                </svg>
+              </div>
+            <% } %>
+
             <div class="table-wrap">
               <table>
                 <thead>
@@ -861,17 +978,12 @@
 
           <% if (xReportRows) { %>
             <div class="table-wrap">
-              <table>
+              <table style="min-width: 0;">
                 <thead>
                   <tr>
                     <th>Hour</th>
                     <th>Orders</th>
                     <th>Sales</th>
-                    <th>Returns</th>
-                    <th>Voids</th>
-                    <th>Discards</th>
-                    <th>Cash</th>
-                    <th>Card</th>
                   </tr>
                 </thead>
 
@@ -881,11 +993,6 @@
                       <td><%= row.hourLabel %></td>
                       <td><%= row.orders %></td>
                       <td>$<%= Number(row.sales).toFixed(2) %></td>
-                      <td>n/a</td>
-                      <td>n/a</td>
-                      <td>n/a</td>
-                      <td>n/a</td>
-                      <td>n/a</td>
                     </tr>
                   <% }) %>
                 </tbody>
@@ -965,24 +1072,83 @@
             <% if (usageRows.length === 0) { %>
               <p class="empty-message">No orders were found for that date range.</p>
             <% } else { %>
-              <div class="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Menu Item</th>
-                      <th>Orders</th>
-                    </tr>
-                  </thead>
+              <%
+              // Orders per day, one line per menu item (top 5 by volume, the rest grouped as "Other")
+              const uTotals = {}, uByDay = {}, daySet = new Set();
+              usageRows.forEach(r => {
+                const n = Number(r.amount_sold);
+                uTotals[r.menu_item] = (uTotals[r.menu_item] || 0) + n;
+                (uByDay[r.menu_item] = uByDay[r.menu_item] || {})[r.date] = n;
+                daySet.add(r.date);
+              });
+              const uItems = Object.keys(uTotals).sort((a, b) => uTotals[b] - uTotals[a]);
+              const series = uItems.slice(0, 5).map(name => ({ name, byDay: uByDay[name], total: uTotals[name] }));
+              const rest = uItems.slice(5);
+              if (rest.length) {
+                const byDay = {};
+                rest.forEach(n => Object.entries(uByDay[n]).forEach(([d, v]) => { byDay[d] = (byDay[d] || 0) + v; }));
+                series.push({ name: 'Other (' + rest.length + ' items)', byDay, total: rest.reduce((s, n) => s + uTotals[n], 0), other: true });
+              }
+              const COLORS = ['#7c3f2b', '#d88b55', '#2f7d4e', '#4a7fb5', '#b5517a'];
+              series.forEach((s, i) => { s.color = s.other ? '#8a8a8a' : COLORS[i]; });
 
-                  <tbody>
-                    <% usageRows.forEach(row => { %>
-                      <tr>
-                        <td><%= row.menu_item %></td>
-                        <td><%= row.amount_sold %></td>
-                      </tr>
-                    <% }) %>
-                  </tbody>
-                </table>
+              const toUtc = s => { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d); };
+              const DAY = 86400000;
+              const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+              const shortDate = k => { const p = k.split('-'); return MONTHS[Number(p[1]) - 1] + ' ' + Number(p[2]); };
+              let days = [];
+              const uFirst = toUtc(usageStart), uLast = toUtc(usageEnd);
+              if ((uLast - uFirst) / DAY <= 365) {
+                for (let t = uFirst; t <= uLast; t += DAY) days.push(new Date(t).toISOString().slice(0, 10));
+              } else {
+                days = [...daySet].sort();
+              }
+
+              const W = 800, H = 300, L = 48, R = 24, T = 20, B = 44;
+              const maxV = Math.max(...series.flatMap(s => days.map(d => s.byDay[d] || 0)), 0);
+              const rough = (maxV || 1) / 4;
+              const mag = Math.pow(10, Math.floor(Math.log10(rough)));
+              const norm = rough / mag;
+              const step = Math.max(1, (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 5 ? 5 : 10) * mag);
+              const yMax = step * Math.ceil((maxV || 1) / step);
+              const xAt = i => days.length === 1 ? (L + W - R) / 2 : L + i * (W - L - R) / (days.length - 1);
+              const yAt = v => T + (1 - v / yMax) * (H - T - B);
+              const labelEvery = Math.ceil(days.length / 8);
+              const showDots = days.length <= 31;
+              const totalSold = uItems.reduce((s, n) => s + uTotals[n], 0);
+            %>
+              <div class="line-chart">
+                <h3>Orders per day</h3>
+                <svg viewBox="0 0 <%= W %> <%= H %>" role="img" aria-label="Line chart of orders per day for each menu item">
+                  <% for (let v = 0; v <= yMax; v += step) { %>
+                    <line class="grid-line" x1="<%= L %>" x2="<%= W - R %>" y1="<%= yAt(v).toFixed(1) %>" y2="<%= yAt(v).toFixed(1) %>"></line>
+                    <text class="axis-text" x="<%= L - 8 %>" y="<%= (yAt(v) + 4).toFixed(1) %>" text-anchor="end"><%= v %></text>
+                  <% } %>
+
+                  <% days.forEach((d, i) => { if (i % labelEvery === 0) { %>
+                    <text class="axis-text" x="<%= xAt(i).toFixed(1) %>" y="<%= H - 16 %>" text-anchor="middle"><%= shortDate(d) %></text>
+                  <% } }) %>
+
+                  <% series.forEach(s => { %>
+                    <% if (days.length > 1) { %>
+                      <path class="series-line" style="stroke: <%= s.color %>;"
+                            d="<%= days.map((d, i) => (i ? 'L' : 'M') + xAt(i).toFixed(1) + ' ' + yAt(s.byDay[d] || 0).toFixed(1)).join(' ') %>"></path>
+                    <% } %>
+                    <% if (showDots) { days.forEach((d, i) => { %>
+                      <circle cx="<%= xAt(i).toFixed(1) %>" cy="<%= yAt(s.byDay[d] || 0).toFixed(1) %>" r="4"
+                              fill="white" stroke="<%= s.color %>" stroke-width="2.5">
+                        <title><%= s.name %> - <%= shortDate(d) %>: <%= s.byDay[d] || 0 %></title>
+                      </circle>
+                    <% }) } %>
+                  <% }) %>
+                </svg>
+
+                <div class="chart-legend">
+                  <% series.forEach(s => { %>
+                    <span><i style="background: <%= s.color %>;"></i><%= s.name %> (<%= s.total %>)</span>
+                  <% }) %>
+                </div>
+                <p style="margin: 10px 0 0; color: var(--muted); font-size: 0.85rem; text-align: right;">Total ordered: <%= totalSold %></p>
               </div>
             <% } %>
           <% } %>
