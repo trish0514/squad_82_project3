@@ -4,6 +4,7 @@
 </head>
 <body>
    <h1>TAs</h1>
+   <%-include('partials/translate')%>
    <% for (var i in teammembers) {%>
        <p>Name: <%=teammembers[i].student_name%>, Section: <%=teammembers[i].section%>, Favorite Movie: <%=teammembers[i].favorite_movie%><p>
    <% } %>
