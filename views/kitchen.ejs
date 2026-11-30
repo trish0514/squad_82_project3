@@ -241,7 +241,7 @@
                     throw new Error('HTTP ' + r.status);
                 }
                 const items = await r.json();
-                const snapshot = JSON.stringfly(items);
+                const snapshot = JSON.stringify(items);
                 if(snapshot === last_inventory){
                     return;
                 }
