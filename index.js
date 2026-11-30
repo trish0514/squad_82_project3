@@ -689,6 +689,26 @@ app.post('/api/kitchen/orders/:id/complete', async (req, res) => {
   }
 });
 
+app.get('/api/kitchen/inventory', async(req, res) => {
+  try{
+      const {rows} = await pool.query(
+        `SELECT id, name, quantity, minimum_quantity
+        FROM inventory_items
+        ORDER BY (quantity < minimum_quantity) DESC, name`);
+
+      res.json(rows.map(r => ({
+        id: r.id,
+        name: r.name, 
+        quantity: Number(r.quantity),
+        minimum: Number(r.minimum_quantity),
+        low: Number(r.quantity < Number(r.minimum_quantity)) 
+      })));
+  } catch(e){
+      console.error(e);
+      res.status(500).json({error: "Could not load inventory"}); 
+  }
+})
+
 //bobabot
 app.post('/api/chat', async(req, res) => {
   try{
