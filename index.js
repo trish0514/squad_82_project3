@@ -261,49 +261,74 @@ app.get('/kitchen', (req, res) => {
 
 // -------------------- MANAGER PAGE --------------------
 
-app.get('/manager', async (req, res) => {
-  try {
+// Everything manager.ejs needs. Report routes override the part they fill in.
+async function managerData(overrides = {}) {
+  const [{ rows: items }, { rows: ingredients }, { rows: employees }] = await Promise.all([
+    pool.query('SELECT * FROM menu_items ORDER BY id'),
+    pool.query('SELECT id, name, quantity FROM ingredients ORDER BY name'),
+    pool.query(`SELECT id, first_name AS "firstName", last_name AS "lastName", role
+                FROM employees ORDER BY id`)
+  ]);
+
+  return {
+    // Menu / inventory / employees come straight from the database
+    items,
+    ingredients,
+    employees,
+    message: null,
+
+    // Sales report
+    menuChoices: ['All', ...items.map(item => item.name)],
+    salesStart: '',
+    salesEnd: '',
+    salesItem: 'All',
+    salesRows: null,
+
+    // X-report
+    xDate: '',
+    xReportTotalsLabel: '',
+    xReportRows: null,
+
+    // Restock report
+    restockRows: null,
+
+    // Product usage report
+    usageStart: '',
+    usageEnd: '',
+    usageRows: null,
+
+    ...overrides
+  };
+}
+
+// Re-render the dashboard with a message instead of a bare error page
+async function managerError(res, err, message) {
+  console.error(err);
+   try {
+   try {
     const { rows: items } = await pool.query(
+    res.status(400).render('manager', await managerData({ message }));
       'SELECT * FROM menu_items ORDER BY id'
+  } catch (e) {
     );
-
+    console.error(e);
+    res.status(500).send(message);
+  }
+}
+ 
+ 
     // This creates the choices for the sales-report dropdown.
+const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '');
     const menuChoices = [
+const money2 = n => Number(n).toFixed(2);
       'All',
+
       ...items.map(item => item.name)
+app.get('/manager', async (req, res) => {
     ];
+  try {
 
-    res.render('manager', {
-      // Menu
-      items,
-      message: null,
-
-      // Inventory — empty until you build inventory table/routes
-      ingredients: [],
-
-      // Employees — empty until you build employees table/routes
-      employees: [],
-
-      // Sales report defaults
-      menuChoices,
-      salesStart: '',
-      salesEnd: '',
-      salesItem: 'All',
-      salesRows: null,
-
-      // X-report defaults
-      xDate: '',
-      xReportTotalsLabel: '',
-      xReportRows: null,
-
-      // Restock report defaults
-      restockRows: null,
-
-      // Product usage report defaults
-      usageStart: '',
-      usageEnd: '',
-      usageRows: null
-    });
+    res.render('manager', await managerData());
   } catch (err) {
     console.error(err);
     res.status(500).send('Database error');
