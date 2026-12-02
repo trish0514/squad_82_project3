@@ -49,7 +49,10 @@ pool.query(`
     category TEXT NOT NULL,
     price NUMERIC(6,2) NOT NULL CHECK (price >= 0)
   )
-`).catch(err => {
+`).then(() => pool.query(`
+  ALTER TABLE menu_items
+    ADD COLUMN IF NOT EXISTS is_recommended BOOLEAN NOT NULL DEFAULT FALSE
+`)).catch(err => {
   console.error('Could not create menu_items table:', err);
 });
 
@@ -244,7 +247,11 @@ app.get('/welcome', async (req, res, next) => {
     // paid drinks vs. free drinks already redeemed
     const { filled, freeDrinks } = await getRewards(pool, customer.id);
 
-    res.render('welcome', { customer, orders, filled, freeDrinks });
+    // manager's recommended drink (null if none is set)
+    const { rows: recRows } = await pool.query(
+      `SELECT id, name, price FROM menu_items WHERE is_recommended = TRUE LIMIT 1`);
+
+    res.render('welcome', { customer, orders, filled, freeDrinks, recommended: recRows[0] || null });
   } catch (e) { next(e); }
 });
 
@@ -580,6 +587,24 @@ app.post('/manager/update/:id', async (req, res) => {
     console.error(err);
     res.status(500).send('Could not update menu item');
   }
+});
+
+// Recommended drink
+app.post('/manager/recommended', async (req, res) => {
+  const id = req.body.id ? Number(req.body.id) : null;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('UPDATE menu_items SET is_recommended = FALSE');
+    if (id) await client.query('UPDATE menu_items SET is_recommended = TRUE WHERE id = $1', [id]);
+    await client.query('COMMIT');
+  } catch (e) {
+    await client.query('ROLLBACK');
+    console.error(e);
+  } finally {
+    client.release();
+  }
+  res.redirect('/manager');
 });
 
 app.get('/api/menu', async (req, res) => {

@@ -33,6 +33,11 @@ ul{list-style:none;margin:0;padding:0}
 .actions{display:flex;gap:12px;margin-top:24px}
 .btn{display:inline-flex;align-items:center;min-height:56px;padding:0 24px;border-radius:10px;border:1px solid var(--ink);background:transparent;font:inherit;font-weight:800;color:var(--ink);text-decoration:none;cursor:pointer}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.rec{margin-top:24px;display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap}
+.rec h2{margin-bottom:6px}
+.rec .name{font-weight:800;font-size:1.4em}
+.rec .desc{margin:2px 0 0;color:var(--muted);font-size:.85em}
+.rec .price{font-weight:700}
 </style>
 </head>
 <body>
@@ -89,6 +94,17 @@ ul{list-style:none;margin:0;padding:0}
       <% } %>
     </section>
   </div>
+
+  <% if (typeof recommended !== 'undefined' && recommended) { %>
+    <section class="rec" aria-labelledby="recTitle">
+      <div>
+        <h2 id="recTitle">Recommended drink</h2>
+        <div class="name"><%= recommended.name %> <span class="price">· $<%= Number(recommended.price).toFixed(2) %></span></div>
+        <% if (recommended.desc) { %><p class="desc"><%= recommended.desc %></p><% } %>
+      </div>
+      <a class="btn primary" href="/kiosk?add=<%= recommended.id %>">Add drink</a>
+    </section>
+  <% } %>
 
   <div class="actions">
     <a class="btn primary" href="/kiosk">Start ordering</a>

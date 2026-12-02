@@ -325,8 +325,21 @@ $('zoom').oninput = e => { const v = e.target.value;
       }
     }
   }catch(e){ /* keep built-in menu */ }
-  renderCats(); renderGrid(); renderCart();
-})();
+    renderCats(); renderGrid(); renderCart();
+
+    // "Add drink" from the welcome page: /kiosk?add=<menu item id>
+    const addId = new URLSearchParams(location.search).get('add');
+    if (addId) {
+      const m = MENU.find(x => String(x.id) === addId);
+      if (m) {
+        cart.push({id:m.id, name:m.name, size:SIZES[0].n, sugar:SUGAR[4], ice:ICE[2],
+          toppings:[], price:m.price + SIZES[0].p});
+        renderCart();
+        $('live').textContent = m.name + ' added to your order.';
+      }
+      history.replaceState(null, '', '/kiosk');  // refresh won't re-add it
+    }
+  })();
 //read aloud
 let tts = false;
 function say(text){

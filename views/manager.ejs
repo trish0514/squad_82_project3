@@ -482,6 +482,7 @@
       height: 12px;
       border-radius: 3px;
       display: inline-block;
+      background: var(--c);
     }
 
     .footer {
@@ -591,7 +592,30 @@
 </section>
 
     <div class="dashboard-grid">
+      <!-- ===================== RECOMMENDED DRINK ===================== -->
+      <section class="card full-width">
+        <div class="card-header">
+          <h2>Recommended Drink</h2>
+          <p>Choose the drink shown to customers on the welcome page.</p>
+        </div>
+        <div class="card-body">
+          <% const currentRec = items.find(i => i.is_recommended); %>
+          <p>Current pick: <strong><%= currentRec ? currentRec.name : 'None selected' %></strong></p>
 
+          <form method="post" action="/manager/recommended" class="form-row">
+            <label>
+              Recommended Drink
+              <select name="id">
+                <option value="">None</option>
+                <% items.forEach(i => { %>
+                  <option value="<%= i.id %>" <%= i.is_recommended ? 'selected' : '' %>><%= i.name %></option>
+                <% }) %>
+              </select>
+            </label>
+            <button type="submit">Save Recommendation</button>
+          </form>
+        </div>
+      </section>
       <!-- ===================== MENU ===================== -->
       <section class="card full-width">
         <div class="card-header">
@@ -1131,7 +1155,7 @@
 
                   <% series.forEach(s => { %>
                     <% if (days.length > 1) { %>
-                      <path class="series-line" style="stroke: <%= s.color %>;"
+                      <path class="series-line" stroke="<%= s.color %>"
                             d="<%= days.map((d, i) => (i ? 'L' : 'M') + xAt(i).toFixed(1) + ' ' + yAt(s.byDay[d] || 0).toFixed(1)).join(' ') %>"></path>
                     <% } %>
                     <% if (showDots) { days.forEach((d, i) => { %>
@@ -1145,7 +1169,7 @@
 
                 <div class="chart-legend">
                   <% series.forEach(s => { %>
-                    <span><i style="background: <%= s.color %>;"></i><%= s.name %> (<%= s.total %>)</span>
+                    <span><i style="--c: <%= s.color %>"></i><%= s.name %> (<%= s.total %>)</span>
                   <% }) %>
                 </div>
                 <p style="margin: 10px 0 0; color: var(--muted); font-size: 0.85rem; text-align: right;">Total ordered: <%= totalSold %></p>
