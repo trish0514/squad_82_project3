@@ -10,7 +10,10 @@
 <style>
 :root{--bg:#fafafa;--card:#fff;--ink:#1a1a1a;--muted:#666;--accent:#2f6f4f;--line:#ddd;--tea:#c98a5b}
 *{box-sizing:border-box}
-body{margin:0;font:400 20px/1.4 "Nunito Sans",system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+body{margin:0;font:400 20px/1.4 "Nunito Sans",system-ui,sans-serif;background:var(--accent);color:var(--ink)}
+h1{color:#fff}
+.actions .btn.primary{background:#fff;color:var(--accent);border-color:#fff}
+.actions .btn:not(.primary){color:#fff;border-color:#fff}
 h1,h2{font-family:"Bricolage Grotesque","Trebuchet MS",sans-serif;margin:0;line-height:1.1}
 :focus-visible{outline:3px solid var(--ink);outline-offset:3px}
 .wrap{max-width:1000px;margin:0 auto;padding:32px 24px}
