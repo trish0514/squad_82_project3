@@ -121,6 +121,8 @@ pool.query(`
   )
 `)).then(() => pool.query(
   "ALTER TABLE kiosk_orders ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'open'"
+ )).then(() => pool.query(
+  "ALTER TABLE kiosk_order_items ADD COLUMN IF NOT EXISTS temperature TEXT"
 )).catch(err => console.error('Could not create kiosk order tables:', err));
 
 // close the PostgreSQL pool when stopping the app
@@ -657,9 +659,10 @@ app.post('/api/orders', async (req, res) => {
     for (const l of lines) {
       await client.query(
         `INSERT INTO kiosk_order_items
-           (order_id, menu_item_id, size, sugar, ice, toppings, price, is_reward)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-        [orderId, l.id, l.size, l.sugar, l.ice, l.toppings, l.price, l.isReward]);
+          (order_id, menu_item_id, size, temperature, sugar, ice, toppings, price, is_reward)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+        [orderId, l.id, l.size, l.temperature === 'Hot' ? 'Hot' : 'Cold',
+        l.sugar, l.ice, l.toppings, l.price, l.isReward]);
     }
 
     // Re-check so the kiosk knows if another free drink is waiting
@@ -680,7 +683,7 @@ app.post('/api/orders', async (req, res) => {
 
 app.get('/api/kitchen/orders', async(req, res) => {
   try{
-    const {rows} = await pool.query(`SELECT o.id, o.source, o.order_time AS created_at, m.name, i.size, i.sugar, i.ice, i.toppings FROM kiosk_orders o JOIN kiosk_order_items i ON i.order_id = o.id JOIN menu_items m ON m.id = i.menu_item_id WHERE o.status ='open' ORDER by o.order_time ASC, o.id ASC, i.id ASC`);
+    const {rows} = await pool.query(`SELECT o.id, o.source, o.order_time AS created_at, m.name, i.size, i.temperature, i.sugar, i.ice, i.toppings FROM kiosk_orders o JOIN kiosk_order_items i ON i.order_id = o.id JOIN menu_items m ON m.id = i.menu_item_id WHERE o.status ='open' ORDER by o.order_time ASC, o.id ASC, i.id ASC`);
     const byId = new Map();
     for (const r of rows){
       if(!byId.has(r.id)){
@@ -689,6 +692,7 @@ app.get('/api/kitchen/orders', async(req, res) => {
       byId.get(r.id).items.push({
         name: r.name,
         size: r.size,
+        temperature: r.temperature,
         sugar: r.sugar,
         ice: r.ice,
         toppings: r.toppings || []

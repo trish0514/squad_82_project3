@@ -96,7 +96,18 @@
             .order-details p{
                 color: var(--muted);
                 margin: 4px 0;
-            } 
+            }
+            .temp{
+                display: inline-block;
+                margin-left: 8px;
+                padding: 2px 10px;
+                border-radius: 12px;
+                font-size: .8em;
+                font-weight: 800;
+                color: #fff;
+            }
+            .temp.hot{background: #744343;}
+            .temp.cold{background: #4b687c;} 
             .complete{
                 width: 100%;
                 min-height: 60px;
@@ -180,7 +191,13 @@
                 name.textContent = item.name;
                 const p = document.createElement('p');
                 p.textContent = describe(item);
-                li.append(name, p);
+                const temp = document.createElement('span');
+                if(item.temperature){
+                    const hot = item.temperature === 'Hot';
+                    temp.className = 'temp ' + (hot ? 'hot' : 'cold');
+                    temp.textContent = hot ? 'HOT' : 'ICED';
+                }
+                li.append(name, temp, p);
                 list.appendChild(li);
             }
 

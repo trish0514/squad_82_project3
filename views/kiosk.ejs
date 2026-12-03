@@ -178,6 +178,7 @@ let MENU = [
 const SIZES  = [{n:'Regular',p:0},{n:'Large',p:0.75}];
 const SUGAR  = ['0%','30%','50%','70%','100%'];
 const ICE    = ['No ice','Less ice','Regular ice'];
+const TEMPS  = ['Cold','Hot'];
 const TOPS   = [{n:'Boba',p:0.75},{n:'Lychee jelly',p:0.75},{n:'Pudding',p:0.75},{n:'Aloe vera',p:0.75},{n:'Cheese foam',p:1.25}];
 
 const $ = id => document.getElementById(id);
@@ -235,7 +236,7 @@ function totals(){
 function renderCart(){
   $('cart').innerHTML = cart.length ? cart.map((i,k)=>
     `<li><strong>${i.name}</strong><span>${money(lineCost(k))}</span>
-      <span class="opts">${i.size}, ${i.sugar} sugar, ${i.ice}${i.toppings.length?', '+i.toppings.join(', '):''}</span>
+      <span class="opts">${i.size}, ${i.temperature}, ${i.sugar} sugar${i.temperature === 'Cold' ? ', ' + i.ice : ''}${i.toppings.length?', '+i.toppings.join(', '):''}</span>
       <button class="rm" data-k="${k}" aria-label="Remove ${i.name}">Remove</button></li>`).join('')
     : '<li class="empty">Your order is empty. Pick a drink to begin.</li>';
   $('pay').disabled = !cart.length; $('rewardNote').hidden = !(FREE_DRINKS > 0); totals();
@@ -250,18 +251,24 @@ function openCustomize(m){
   $('dlg').innerHTML = `<form method="dialog" class="dlg" id="f">
     <h2 id="dlgTitle">${m.name} <span style="font-weight:400">${money(m.price)}</span></h2>
     <fieldset><legend>Size</legend><div class="choices">${radios('size',SIZES,0)}</div></fieldset>
+    <fieldset><legend>Cold or Hot</legend><div class="choices">${radios('temp',TEMPS,0)}</div></fieldset> 
     <fieldset><legend>Sugar level</legend><div class="choices">${radios('sugar',SUGAR,4)}</div></fieldset>
-    <fieldset><legend>Ice</legend><div class="choices">${radios('ice',ICE,2)}</div></fieldset>
+    <fieldset id="iceSet"><legend>Ice</legend><div class="choices">${radios('ice',ICE,2)}</div></fieldset>
     <fieldset><legend>Toppings</legend><div class="choices">${TOPS.map((t,i)=>
       `<label><input type="checkbox" name="top" value="${i}"><span>${t.n} (+${money(t.p)})</span></label>`).join('')}</div></fieldset>
     <div class="actions"><button type="button" id="cx">Cancel</button><button class="add" type="submit">Add to order</button></div></form>`;
   $('dlg').showModal();
   $('cx').onclick = () => $('dlg').close();
+  $('f').addEventListener('change', e => {
+    if (e.target.name === 'temp') $('iceSet').hidden = e.target.value === '1';
+  });
   $('f').onsubmit = e => {
     e.preventDefault();
     const f = new FormData($('f')), size = SIZES[f.get('size')];
     const tops = f.getAll('top').map(i => TOPS[i]);
-    cart.push({id:m.id, name:m.name, size:size.n, sugar:SUGAR[f.get('sugar')], ice:ICE[f.get('ice')],
+    const temp = TEMPS[f.get('temp')];
+    cart.push({id:m.id, name:m.name, size:size.n, temperature:temp, sugar:SUGAR[f.get('sugar')],
+      ice: temp === 'Hot' ? 'No ice' : ICE[f.get('ice')],
       toppings:tops.map(t=>t.n), price:m.price+size.p+tops.reduce((s,t)=>s+t.p,0)});
     $('dlg').close(); renderCart(); $('live').textContent = m.name + ' added to your order.';
   };
@@ -332,7 +339,7 @@ $('zoom').oninput = e => { const v = e.target.value;
     if (addId) {
       const m = MENU.find(x => String(x.id) === addId);
       if (m) {
-        cart.push({id:m.id, name:m.name, size:SIZES[0].n, sugar:SUGAR[4], ice:ICE[2],
+        cart.push({id:m.id, name:m.name, size:SIZES[0].n, temperature:TEMPS[0], sugar:SUGAR[4], ice:ICE[2],
           toppings:[], price:m.price + SIZES[0].p});
         renderCart();
         $('live').textContent = m.name + ' added to your order.';
