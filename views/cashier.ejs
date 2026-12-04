@@ -230,7 +230,7 @@ footer{grid-column:1/-1;display:flex;justify-content:space-between;padding:6px 2
     else if (d){ 
       const m = MENU.find(x => x.id == d.dataset.id); 
       if (!m) return;
-      cart.push({id:m.id, name:m.name, base:m.price, qty, size, temp:0, sugar:SUGAR.length - 1, ice:ICE.length - 1, tops:[]}); 
+      cart.push({id:m.id, name:m.name, base:m.price, qty, size, temp:0, sugar:SUGAR.indexOf('100%'), ice:ICE.indexOf('Regular ice'), tops:[]}); 
       sel = cart.length - 1; 
       refresh();
     }
