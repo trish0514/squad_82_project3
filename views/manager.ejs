@@ -848,7 +848,7 @@
       </section>
 
       <!-- ===================== SALES REPORT ===================== -->
-      <section class="card full-width">
+      <section class="card full-width report-card" id="sales-report">
         <div class="card-header">
           <h2>Sales Report</h2>
           <p>View sales totals by date range and menu item.</p>
@@ -978,7 +978,7 @@
       </section>
 
       <!-- ===================== X-REPORT ===================== -->
-      <section class="card">
+      <section class="card report-card" id="x-report">
         <div class="card-header">
           <h2>X-Report</h2>
           <p>Review hourly order and sales activity for one day.</p>
@@ -1027,7 +1027,7 @@
       </section>
 
       <!-- ===================== RESTOCK REPORT ===================== -->
-      <section class="card">
+      <section class="card report-card" id="restock-report">
         <div class="card-header">
           <h2>Restock Report</h2>
           <p>Identify ingredients that have fallen below minimum quantity.</p>
@@ -1071,7 +1071,7 @@
       </section>
 
       <!-- ===================== PRODUCT USAGE ===================== -->
-      <section class="card full-width">
+      <section class="card full-width report-card" id="usage-report">
         <div class="card-header">
           <h2>Product Usage</h2>
           <p>See how many times each menu item was ordered during a selected date range.</p>
@@ -1236,6 +1236,44 @@
   }
 
   loadWeather();
+
+  // ---------- Keep your place after a form reloads the page ----------
+  // Report forms scroll to the top of that report's card (so the new
+  // chart and table are in view). Every other form (Save, Add, Remove)
+  // returns to the exact spot you were at.
+  (function keepPlace() {
+    const KEY = 'managerScroll';
+
+    document.addEventListener('submit', function (event) {
+      if (event.defaultPrevented) return;  // e.g. "Cancel" on the Remove confirm box
+      const report = event.target.closest('.report-card');
+      const place = report ? { card: report.id } : { y: window.scrollY };
+      try { sessionStorage.setItem(KEY, JSON.stringify(place)); } catch (e) {}
+    });
+
+    let place = null;
+    try {
+      place = JSON.parse(sessionStorage.getItem(KEY));
+      sessionStorage.removeItem(KEY);
+    } catch (e) {}
+    if (!place) return;
+
+    if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+
+    // A report with bad dates shows its error message at the top of the page,
+    // so stay at the top in that case.
+    if (place.card && document.querySelector('.notice')) {
+      window.scrollTo(0, 0);
+      return;
+    }
+
+    const card = place.card && document.getElementById(place.card);
+    if (card) {
+      card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else if (typeof place.y === 'number') {
+      window.scrollTo(0, place.y);
+    }
+  })();
 </script>
 
 </body>
