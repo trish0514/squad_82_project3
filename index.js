@@ -27,6 +27,15 @@ const pool = new Pool({
   ssl: (isLocal || process.env.PSQL_SSL === 'false') ? false : { rejectUnauthorized: false }
 });
 
+// Store's local time zone. Every database connection uses it, so NOW(),
+// ::date and EXTRACT(HOUR ...) in the reports follow Chicago time
+// instead of the database server's UTC clock.
+const STORE_TZ = process.env.STORE_TIMEZONE || 'America/Chicago';
+pool.on('connect', client => {
+  client.query(`SET TIME ZONE '${STORE_TZ.replace(/'/g, "''")}'`)
+    .catch(err => console.error('Could not set time zone:', err));
+});
+
 app.set('trust proxy', 1); // Render sits behind a proxy
 app.use(session({
   store: new PgStore({ pool, createTableIfMissing: true }),
@@ -105,7 +114,7 @@ pool.query(`
     subtotal NUMERIC(8,2),
     tax NUMERIC(8,2),
     total NUMERIC(8,2),
-    order_time TIMESTAMP DEFAULT NOW()
+    order_time TIMESTAMPTZ DEFAULT NOW()
   )
 `).then(() => pool.query(`
   CREATE TABLE IF NOT EXISTS kiosk_order_items (
@@ -123,7 +132,20 @@ pool.query(`
   "ALTER TABLE kiosk_orders ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'open'"
  )).then(() => pool.query(
   "ALTER TABLE kiosk_order_items ADD COLUMN IF NOT EXISTS temperature TEXT"
-)).catch(err => console.error('Could not create kiosk order tables:', err));
+)).then(() => pool.query(`
+  -- One-time fix: order_time used to be a plain TIMESTAMP saved in UTC.
+  -- Convert it to TIMESTAMPTZ so it records the real moment of each order.
+  DO $$
+  BEGIN
+    IF (SELECT data_type FROM information_schema.columns
+        WHERE table_name = 'kiosk_orders' AND column_name = 'order_time')
+       = 'timestamp without time zone' THEN
+      ALTER TABLE kiosk_orders
+        ALTER COLUMN order_time TYPE TIMESTAMPTZ USING order_time AT TIME ZONE 'UTC',
+        ALTER COLUMN order_time SET DEFAULT NOW();
+    END IF;
+  END $$;
+`)).catch(err => console.error('Could not create kiosk order tables:', err));
 
 // close the PostgreSQL pool when stopping the app
 process.on('SIGINT', async () => {
