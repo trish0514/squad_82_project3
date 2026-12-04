@@ -132,6 +132,8 @@ pool.query(`
   "ALTER TABLE kiosk_orders ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'open'"
  )).then(() => pool.query(
   "ALTER TABLE kiosk_order_items ADD COLUMN IF NOT EXISTS temperature TEXT"
+)).then(() => pool.query(
+  "ALTER TABLE kiosk_orders ADD COLUMN IF NOT EXISTS payment_method TEXT"
 )).then(() => pool.query(`
   -- One-time fix: order_time used to be a plain TIMESTAMP saved in UTC.
   -- Convert it to TIMESTAMPTZ so it records the real moment of each order.
@@ -485,7 +487,9 @@ app.get('/manager/reports/x', async (req, res) => {
               COUNT(*)::int AS orders,
               COALESCE(SUM(subtotal), 0) AS sales,
               COALESCE(SUM(tax), 0) AS tax,
-              COALESCE(SUM(total), 0) AS total
+              COALESCE(SUM(total), 0) AS total,
+              COALESCE(SUM(total) FILTER (WHERE payment_method = 'Cash'), 0) AS cash,
+              COALESCE(SUM(total) FILTER (WHERE payment_method = 'Card'), 0) AS card
        FROM kiosk_orders
        WHERE order_time::date = $1::date
        GROUP BY hr
@@ -508,6 +512,7 @@ app.get('/manager/reports/x', async (req, res) => {
       xReportTotalsLabel =
         `Totals for ${xDate}: ${sum('orders')} orders | $${money2(sum('sales'))} sales | ` +
         `$${money2(sum('tax'))} tax | $${money2(sum('total'))} total | ` +
+        `$${money2(sum('cash'))} cash | $${money2(sum('card'))} card | ` +
         `Peak hour: ${peak.hourLabel}`;
     }
 
@@ -644,6 +649,9 @@ app.get('/api/menu', async (req, res) => {
 
 app.post('/api/orders', async (req, res) => {
   const { source, items } = req.body;
+  // Cashier sends 'Cash' or 'Card'; the kiosk has no cash drawer, so its orders are card
+  const payment = ['Cash', 'Card'].includes(req.body.payment) ? req.body.payment
+                : (source || 'kiosk') === 'kiosk' ? 'Card' : null;
   if (!Array.isArray(items) || !items.length) {
     return res.status(400).json({ error: 'Empty order' });
   }
@@ -673,9 +681,9 @@ app.post('/api/orders', async (req, res) => {
     const total = round2(subtotal + tax);
 
     const o = await client.query(
-      `INSERT INTO kiosk_orders (customer_id, source, subtotal, tax, total)
-       VALUES ($1,$2,$3,$4,$5) RETURNING id`,
-      [customerId, source || 'kiosk', subtotal, tax, total]);
+      `INSERT INTO kiosk_orders (customer_id, source, subtotal, tax, total, payment_method)
+       VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
+      [customerId, source || 'kiosk', subtotal, tax, total, payment]);
     const orderId = o.rows[0].id;
 
     for (const l of lines) {
