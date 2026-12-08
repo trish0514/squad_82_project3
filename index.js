@@ -788,8 +788,7 @@ app.post('/api/chat', async(req, res) => {
       })
     });
     const data = await r.json();
-    res.json({ reply: data.candidates?.[0]?.content?.parts?.[0]?.text || 'Sorry, please try again!'});
-
+    res.json({ reply: data.candidates?.[0]?.content?.parts?.[0]?.text || data.error?.message || 'Sorry, please try again!'});
 
   } catch (err) {
     console.error(err);
