@@ -42,6 +42,8 @@ nav button,main h2{text-transform:capitalize}
 main{padding:14px 20px;overflow:auto}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
 .chip{min-width:52px;border-radius:24px}
+.chip:disabled{opacity:.4;background:#e6e6e6;color:#777;border-color:#999;cursor:not-allowed}
+fieldset.na legend{opacity:.5}
 main h2{font-size:1.4em;margin:10px 0 2px}
 main p.sub{margin:0 0 10px;color:var(--muted);font-size:.85em}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
@@ -112,11 +114,6 @@ footer{grid-column:1/-1;display:flex;justify-content:space-between;padding:6px 2
       <div><span>Tax (<%= (tax * 100).toFixed(2) %>%)</span><span id="tax">$0.00</span></div>
       <div class="t"><span>Total</span><span id="tot">$0.00</span></div>
     </div>
-    <div class="row" role="group" aria-label="Payment method">
-      <button class ="chip" data-pay="Cash" aria-pressed="false">Cash</button>
-      <button class ="chip" data-pay="Card" aria-pressed="false">Card</button>
-
-    </div>
     <button class="pay" id="pay" disabled>Place order</button>
   </aside>
 
@@ -157,7 +154,7 @@ footer{grid-column:1/-1;display:flex;justify-content:space-between;padding:6px 2
   'Coffee': '/images/coffee.webp',
   'Dalgona Coffee': '/images/dalgona-coffee.webp'
   };
-  let size = 0, qty = 1, sel = -1, cart = [], MENU = [], CATS = [], payment='';
+  let size = 0, qty = 1, sel = -1, cart = [], MENU = [], CATS = [];
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const drinkImage = drink => {
   const imagePath = DRINK_IMAGES[drink.name] || '/images/default-boba.webp';
@@ -193,31 +190,31 @@ footer{grid-column:1/-1;display:flex;justify-content:space-between;padding:6px 2
     }
   }
 
+  const isSlush = i => /slush/i.test(i.name || '') || /slush/i.test((MENU.find(m => m.id == i.id) || {}).category || '');
   const unit = i => i.base + SIZES[i.size].p + i.tops.reduce((s, t) => s + TOPS[t].p, 0);
   function pressed(sel, attr, val){ document.querySelectorAll(sel).forEach(b => b.setAttribute('aria-pressed', b.dataset[attr] == val)); }
 
   function renderCart(){
     $('cart').innerHTML = cart.length ? cart.map((i, k) =>
       `<li><button data-k="${k}" aria-current="${k === sel}"><strong>${i.qty} × ${i.name}</strong><span>${money(unit(i) * i.qty)}</span>
-      <span class="opts">${SIZES[i.size].n}, ${TEMPS[i.temp]}, ${SUGAR[i.sugar]} sugar${i.temp === 0 ? ', ' + ICE[i.ice] : ''}${i.tops.length ? ', ' + i.tops.map(t => TOPS[t].n).join(', ') : ''}</span></button></li>`).join('')
+      <span class="opts">${SIZES[i.size].n}, ${TEMPS[i.temp]}, ${SUGAR[i.sugar]} sugar${i.temp === 0 && !isSlush(i) ? ', ' + ICE[i.ice] : ''}${i.tops.length ? ', ' + i.tops.map(t => TOPS[t].n).join(', ') : ''}</span></button></li>`).join('')
       : '<li class="empty">Order is empty. Tap a drink to begin.</li>';
     const sub = cart.reduce((s, i) => s + unit(i) * i.qty, 0);
     $('sub').textContent = money(sub); $('tax').textContent = money(sub * TAX); $('tot').textContent = money(sub * (1 + TAX));
-    $('pay').disabled = !cart.length || !payment;
-
-
+    $('pay').disabled = !cart.length;
     document.querySelectorAll('#cart [aria-current=true]').forEach(b => b.style.cssText = '');
   }
   function renderCustom(){
     const i = cart[sel];
     if (!i){ $('custom').innerHTML = '<h2>Customize</h2><p class="empty">Select a drink in your order to change its sugar, ice, or toppings.</p>'; return; }
-    const chips = (arr, key, cur, lab) => arr.map((t, k) => `<button class="chip" data-${key}="${k}" aria-pressed="${cur === k}">${lab(t)}</button>`).join('');
+    const slush = isSlush(i);
+    const chips = (arr, key, cur, lab, dis) => arr.map((t, k) => `<button class="chip" data-${key}="${k}" aria-pressed="${cur === k}" ${dis ? 'disabled' : ''}>${lab(t)}</button>`).join('');
     $('custom').innerHTML = `<h2>${i.qty} ${i.name}</h2>
       <div class="step"><button data-d="-1" aria-label="Fewer">−</button><output>${i.qty}</output><button data-d="1" aria-label="More">+</button></div>
       <fieldset><legend>Size</legend><div class="row">${chips(SIZES, 'sz', i.size, t => t.n + (t.p ? ` (+${money(t.p)})` : ''))}</div></fieldset>
-      <fieldset><legend>Cold or Hot</legend><div class="row">${chips(TEMPS, 'tm', i.temp, t => t)}</div></fieldset>
+      <fieldset class="${slush ? 'na' : ''}"><legend>Cold or Hot</legend><div class="row">${chips(TEMPS, 'tm', i.temp, t => t, slush)}</div></fieldset>
       <fieldset><legend>Sugar level</legend><div class="row">${chips(SUGAR, 'su', i.sugar, t => t)}</div></fieldset>
-      ${i.temp === 0 ? `<fieldset><legend>Ice</legend><div class="row">${chips(ICE, 'ic', i.ice, t => t)}</div></fieldset>` : ''}
+      ${i.temp === 0 ? `<fieldset class="${slush ? 'na' : ''}"><legend>Ice</legend><div class="row">${chips(ICE, 'ic', i.ice, t => t, slush)}</div></fieldset>` : ''}
       <fieldset><legend>Toppings</legend><div class="row">${TOPS.map((t, k) => `<button class="chip" data-tp="${k}" aria-pressed="${i.tops.includes(k)}">${t.n} (+${money(t.p)})</button>`).join('')}</div></fieldset>
       <button class="link" data-rm="1">Remove drink</button>`;
   }
@@ -230,7 +227,7 @@ footer{grid-column:1/-1;display:flex;justify-content:space-between;padding:6px 2
     else if (d){ 
       const m = MENU.find(x => x.id == d.dataset.id); 
       if (!m) return;
-      cart.push({id:m.id, name:m.name, base:m.price, qty, size, temp:0, sugar:SUGAR.indexOf('100%'), ice:ICE.indexOf('Regular ice'), tops:[]}); 
+      cart.push({id:m.id, name:m.name, base:m.price, qty, size, temp:0, sugar:SUGAR.length - 1, ice:isSlush(m) ? 2 : ICE.length - 1, tops:[]}); 
       sel = cart.length - 1; 
       refresh();
     }
@@ -255,14 +252,13 @@ footer{grid-column:1/-1;display:flex;justify-content:space-between;padding:6px 2
     $('pay').disabled = true;
     try{
       const r = await fetch(ORDER_URL,{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({source:'pos', payment:payment, subtotal:sub, tax:tax, total:total,
-          items:cart.flatMap(i => Array.from({length:i.qty}, () => ({id:i.id, name:i.name, size:SIZES[i.size].n, temperature:TEMPS[i.temp], sugar:SUGAR[i.sugar], ice:i.temp === 1 ? 'No ice' : ICE[i.ice],
+        body:JSON.stringify({source:'pos', subtotal:sub, tax:tax, total:total,
+          items:cart.flatMap(i => Array.from({length:i.qty}, () => ({id:i.id, name:i.name, size:SIZES[i.size].n, temperature:TEMPS[i.temp], sugar:SUGAR[i.sugar], ice:(i.temp === 1 || isSlush(i)) ? (isSlush(i) ? ICE[2] : 'No ice') : ICE[i.ice],
             toppings:i.tops.map(t => TOPS[t].n), price:unit(i)})))})});
       if(!r.ok) throw new Error('HTTP ' + r.status);
       const d = await r.json();
       $('live').textContent = 'Order ' + d.orderNumber + ' placed.';
-      $('live').textContent = 'Order ' + d.orderNumber + ' placed. Paid by ' + payment + '.';
-      cart = []; sel = -1; payment= ''; pressed('[data-pay]', 'pay', ''); refresh();
+      cart = []; sel = -1; refresh();
     }catch(e){
       console.error('Order failed', e);
       $('live').textContent = 'Order failed. Please try again.';
@@ -270,14 +266,6 @@ footer{grid-column:1/-1;display:flex;justify-content:space-between;padding:6px 2
     }
   }
   $('pay').onclick = placeOrder;
-  document.querySelector('[aria-label="Payment method"]').onclick = e => {
-    const b = e.target.closest('[data-pay]'); if (!b) return;
-    payment = b.dataset.pay;
-    pressed('[data-pay]', 'pay', payment);
-    refresh();
-  };
-
-
   $('hc').onclick = e => { const on = document.body.classList.toggle('hc'); e.currentTarget.setAttribute('aria-pressed', on); };
   $('zoom').oninput = e => { const v = e.target.value;
     document.documentElement.style.setProperty('--fs', (v / 100 * 16) + 'px');

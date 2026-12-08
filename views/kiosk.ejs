@@ -74,6 +74,10 @@
   .choices span{display:flex;align-items:center;min-height:52px;padding:0 16px;border:1px solid var(--ink);border-radius:8px;font-weight:700;font-size:.9em}
   .choices input:checked+span{background:var(--ink);color:#fff}
   .choices input:focus-visible+span{outline:3px solid var(--ink);outline-offset:3px}
+  .choices input:disabled{cursor:not-allowed}
+  .choices input:disabled+span{opacity:.4;background:#e6e6e6;color:#777;border-color:#999}
+  .choices input:disabled:checked+span{background:#999;color:#fff}
+  fieldset:disabled legend{opacity:.5}
   .actions{display:flex;gap:12px;justify-content:flex-end}
   .actions button{border:1px solid var(--ink);border-radius:10px;padding:0 24px;background:transparent;font-weight:800}
   .actions .add{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
@@ -182,6 +186,7 @@ const TEMPS  = ['Cold','Hot'];
 const TOPS   = [{n:'Boba',p:0.75},{n:'Lychee jelly',p:0.75},{n:'Pudding',p:0.75},{n:'Aloe vera',p:0.75},{n:'Cheese foam',p:1.25}];
 
 const $ = id => document.getElementById(id);
+const isSlush = m => /slush/i.test(m.category || '') || /slush/i.test(m.name || '');
 const money = n => '$' + n.toFixed(2);
 let cat = 'milk', cart = [], lastFocus = null;
 
@@ -236,24 +241,25 @@ function totals(){
 function renderCart(){
   $('cart').innerHTML = cart.length ? cart.map((i,k)=>
     `<li><strong>${i.name}</strong><span>${money(lineCost(k))}</span>
-      <span class="opts">${i.size}, ${i.temperature}, ${i.sugar} sugar${i.temperature === 'Cold' ? ', ' + i.ice : ''}${i.toppings.length?', '+i.toppings.join(', '):''}</span>
+      <span class="opts">${i.size}, ${i.temperature}, ${i.sugar} sugar${i.temperature === 'Cold' && !isSlush(i) ? ', ' + i.ice : ''}${i.toppings.length?', '+i.toppings.join(', '):''}</span>
       <button class="rm" data-k="${k}" aria-label="Remove ${i.name}">Remove</button></li>`).join('')
     : '<li class="empty">Your order is empty. Pick a drink to begin.</li>';
   $('pay').disabled = !cart.length; $('rewardNote').hidden = !(FREE_DRINKS > 0); totals();
 }
 
-function radios(name, items, checked){
+function radios(name, items, checked, disabled=false){
   return items.map((t,i)=>{const label = t.n ? `${t.n}${t.p?` (+${money(t.p)})`:''}` : t;
-    return `<label><input type="radio" name="${name}" value="${i}" ${i===checked?'checked':''}><span>${label}</span></label>`}).join('');
+    return `<label><input type="radio" name="${name}" value="${i}" ${i===checked?'checked':''} ${disabled?'disabled':''}><span>${label}</span></label>`}).join('');
 }
 function openCustomize(m){
   lastFocus = document.activeElement;
+  const slush = isSlush(m);   // slushes: no hot option, no ice level
   $('dlg').innerHTML = `<form method="dialog" class="dlg" id="f">
     <h2 id="dlgTitle">${m.name} <span style="font-weight:400">${money(m.price)}</span></h2>
     <fieldset><legend>Size</legend><div class="choices">${radios('size',SIZES,0)}</div></fieldset>
-    <fieldset><legend>Cold or Hot</legend><div class="choices">${radios('temp',TEMPS,0)}</div></fieldset> 
+    <fieldset ${slush?'disabled':''}><legend>Cold or Hot</legend><div class="choices">${radios('temp',TEMPS,0,slush)}</div></fieldset>
     <fieldset><legend>Sugar level</legend><div class="choices">${radios('sugar',SUGAR,4)}</div></fieldset>
-    <fieldset id="iceSet"><legend>Ice</legend><div class="choices">${radios('ice',ICE,2)}</div></fieldset>
+    <fieldset id="iceSet" ${slush?'disabled':''}><legend>Ice</legend><div class="choices">${radios('ice',ICE,2,slush)}</div></fieldset>
     <fieldset><legend>Toppings</legend><div class="choices">${TOPS.map((t,i)=>
       `<label><input type="checkbox" name="top" value="${i}"><span>${t.n} (+${money(t.p)})</span></label>`).join('')}</div></fieldset>
     <div class="actions"><button type="button" id="cx">Cancel</button><button class="add" type="submit">Add to order</button></div></form>`;
@@ -266,9 +272,9 @@ function openCustomize(m){
     e.preventDefault();
     const f = new FormData($('f')), size = SIZES[f.get('size')];
     const tops = f.getAll('top').map(i => TOPS[i]);
-    const temp = TEMPS[f.get('temp')];
+    const temp = slush ? 'Cold' : TEMPS[f.get('temp')];   // disabled inputs aren't in FormData
     cart.push({id:m.id, name:m.name, size:size.n, temperature:temp, sugar:SUGAR[f.get('sugar')],
-      ice: temp === 'Hot' ? 'No ice' : ICE[f.get('ice')],
+      ice: slush ? ICE[2] : (temp === 'Hot' ? 'No ice' : ICE[f.get('ice')]),
       toppings:tops.map(t=>t.n), price:m.price+size.p+tops.reduce((s,t)=>s+t.p,0)});
     $('dlg').close(); renderCart(); $('live').textContent = m.name + ' added to your order.';
   };
@@ -504,7 +510,3 @@ document.addEventListener('focusin', e => {
 
 </body>
 </html>
-
-
-
-
