@@ -55,7 +55,12 @@
   #cart{flex:1;overflow:auto;padding:0 20px;list-style:none;margin:0}
   #cart li{padding:12px 0;border-bottom:1px solid var(--line);display:grid;grid-template-columns:1fr auto;gap:2px 8px}
   #cart .opts{grid-column:1;font-size:.7em;color:var(--muted)}
-  #cart .rm{grid-row:1/3;grid-column:2;align-self:center;background:transparent;border:1px solid var(--ink);border-radius:8px;min-width:56px;font-weight:700;font-size:.75em}
+  #cart .btns{grid-row:1/3;grid-column:2;align-self:center;display:flex;gap:6px}
+  #cart .btns button{background:transparent;border:1px solid var(--ink);border-radius:8px;min-width:56px;padding:0 10px;font-weight:700;font-size:.75em}
+  #cart .qty{color:var(--muted);font-weight:700}
+  .stepper{display:flex;align-items:center;gap:10px}
+  .stepper button{width:56px;border:1px solid var(--ink);border-radius:8px;background:transparent;font-weight:800;font-size:1.2em}
+  .stepper output{min-width:2.5em;text-align:center;font:800 1.5em "Bricolage Grotesque",sans-serif}
   .empty{color:var(--muted);padding:20px 0}
   .totals{padding:16px 20px;border-top:1px solid var(--line)}
   .totals div{display:flex;justify-content:space-between;font-size:.9em}
@@ -148,7 +153,10 @@ const MENU_URL = '/api/menu';
 const ORDER_URL = '/api/orders';
 const TAX = 0.0825;
 let FREE_DRINKS = Number(document.body.dataset.free) || 0;
-const lineCost = k => (FREE_DRINKS > 0 && k === 0) ? 0 : cart[k].price;
+// One cart line can hold several of the same drink (qty).
+// A free drink covers one drink of the first line, not the whole line.
+const lineCost = k => cart[k].price * cart[k].qty - ((FREE_DRINKS > 0 && k === 0) ? cart[k].price : 0);
+const MAX_QTY = 20;
 
 const CATS = [
   {id:'milk',  name:'Milk teas',  color:'#c98a5b', sub:'Creamy, classic, and made to order.'},
@@ -235,9 +243,12 @@ function totals(){
 }
 function renderCart(){
   $('cart').innerHTML = cart.length ? cart.map((i,k)=>
-    `<li><strong>${i.name}</strong><span>${money(lineCost(k))}</span>
-      <span class="opts">${i.size}, ${i.temperature}, ${i.sugar} sugar${i.temperature === 'Cold' ? ', ' + i.ice : ''}${i.toppings.length?', '+i.toppings.join(', '):''}</span>
-      <button class="rm" data-k="${k}" aria-label="Remove ${i.name}">Remove</button></li>`).join('')
+    `<li><strong>${i.qty > 1 ? `<span class="qty">${i.qty} ×</span> ` : ''}${i.name}</strong>
+      <span class="opts">${money(lineCost(k))} · ${i.size}, ${i.temperature}, ${i.sugar} sugar${i.temperature === 'Cold' ? ', ' + i.ice : ''}${i.toppings.length?', '+i.toppings.join(', '):''}</span>
+      <span class="btns">
+        <button class="edit" data-k="${k}" aria-label="Edit ${i.name}">Edit</button>
+        <button class="rm" data-k="${k}" aria-label="Remove ${i.name}">Remove</button>
+      </span></li>`).join('')
     : '<li class="empty">Your order is empty. Pick a drink to begin.</li>';
   $('pay').disabled = !cart.length; $('rewardNote').hidden = !(FREE_DRINKS > 0); totals();
 }
@@ -246,19 +257,50 @@ function radios(name, items, checked){
   return items.map((t,i)=>{const label = t.n ? `${t.n}${t.p?` (+${money(t.p)})`:''}` : t;
     return `<label><input type="radio" name="${name}" value="${i}" ${i===checked?'checked':''}><span>${label}</span></label>`}).join('');
 }
-function openCustomize(m){
+// Opens the drink options. Pass editIndex to change a drink already in the cart.
+function openCustomize(m, editIndex){
   lastFocus = document.activeElement;
+  const editing = editIndex !== undefined;
+  const cur = editing ? cart[editIndex] : null;
+  const at = (list, value, fallback) => {
+    const k = list.findIndex(x => (x.n || x) === value);
+    return k === -1 ? fallback : k;
+  };
+  const sizeI  = cur ? at(SIZES, cur.size, 0) : 0;
+  const tempI  = cur ? at(TEMPS, cur.temperature, 0) : 0;
+  const sugarI = cur ? at(SUGAR, cur.sugar, SUGAR.indexOf('100%')) : SUGAR.indexOf('100%');
+  const iceI   = cur && cur.temperature !== 'Hot' ? at(ICE, cur.ice, ICE.indexOf('Regular ice')) : ICE.indexOf('Regular ice');
+  const topsOn = cur ? cur.toppings : [];
+  let qty = cur ? cur.qty : 1;
+
   $('dlg').innerHTML = `<form method="dialog" class="dlg" id="f">
-    <h2 id="dlgTitle">${m.name} <span style="font-weight:400">${money(m.price)}</span></h2>
-    <fieldset><legend>Size</legend><div class="choices">${radios('size',SIZES,0)}</div></fieldset>
-    <fieldset><legend>Cold or Hot</legend><div class="choices">${radios('temp',TEMPS,0)}</div></fieldset> 
-    <fieldset><legend>Sugar level</legend><div class="choices">${radios('sugar',SUGAR,4)}</div></fieldset>
-    <fieldset id="iceSet"><legend>Ice</legend><div class="choices">${radios('ice',ICE,2)}</div></fieldset>
+    <h2 id="dlgTitle">${editing ? 'Edit ' : ''}${m.name} <span style="font-weight:400">${money(m.price)}</span></h2>
+    <fieldset><legend>Quantity</legend>
+      <div class="stepper">
+        <button type="button" id="qMinus" aria-label="Fewer">−</button>
+        <output id="qVal" aria-live="polite">${qty}</output>
+        <button type="button" id="qPlus" aria-label="More">+</button>
+      </div></fieldset>
+    <fieldset><legend>Size</legend><div class="choices">${radios('size',SIZES,sizeI)}</div></fieldset>
+    <fieldset><legend>Cold or Hot</legend><div class="choices">${radios('temp',TEMPS,tempI)}</div></fieldset>
+    <fieldset><legend>Sugar level</legend><div class="choices">${radios('sugar',SUGAR,sugarI)}</div></fieldset>
+    <fieldset id="iceSet" ${TEMPS[tempI] === 'Hot' ? 'hidden' : ''}><legend>Ice</legend><div class="choices">${radios('ice',ICE,iceI)}</div></fieldset>
     <fieldset><legend>Toppings</legend><div class="choices">${TOPS.map((t,i)=>
-      `<label><input type="checkbox" name="top" value="${i}"><span>${t.n} (+${money(t.p)})</span></label>`).join('')}</div></fieldset>
-    <div class="actions"><button type="button" id="cx">Cancel</button><button class="add" type="submit">Add to order</button></div></form>`;
+      `<label><input type="checkbox" name="top" value="${i}" ${topsOn.includes(t.n) ? 'checked' : ''}><span>${t.n} (+${money(t.p)})</span></label>`).join('')}</div></fieldset>
+    <div class="actions"><button type="button" id="cx">Cancel</button><button class="add" type="submit">${editing ? 'Save changes' : 'Add to order'}</button></div></form>`;
   $('dlg').showModal();
   $('cx').onclick = () => $('dlg').close();
+
+  const setQty = n => {
+    qty = Math.min(MAX_QTY, Math.max(1, n));
+    $('qVal').textContent = qty;
+    $('qMinus').disabled = qty <= 1;
+    $('qPlus').disabled = qty >= MAX_QTY;
+  };
+  $('qMinus').onclick = () => setQty(qty - 1);
+  $('qPlus').onclick = () => setQty(qty + 1);
+  setQty(qty);
+
   $('f').addEventListener('change', e => {
     if (e.target.name === 'temp') $('iceSet').hidden = e.target.value === '1';
   });
@@ -267,10 +309,13 @@ function openCustomize(m){
     const f = new FormData($('f')), size = SIZES[f.get('size')];
     const tops = f.getAll('top').map(i => TOPS[i]);
     const temp = TEMPS[f.get('temp')];
-    cart.push({id:m.id, name:m.name, size:size.n, temperature:temp, sugar:SUGAR[f.get('sugar')],
+    const line = {id:m.id, name:m.name, size:size.n, temperature:temp, sugar:SUGAR[f.get('sugar')],
       ice: temp === 'Hot' ? 'No ice' : ICE[f.get('ice')],
-      toppings:tops.map(t=>t.n), price:m.price+size.p+tops.reduce((s,t)=>s+t.p,0)});
-    $('dlg').close(); renderCart(); $('live').textContent = m.name + ' added to your order.';
+      toppings:tops.map(t=>t.n), price:m.price+size.p+tops.reduce((s,t)=>s+t.p,0), qty};
+    if (editing) cart[editIndex] = line; else cart.push(line);
+    $('dlg').close(); renderCart();
+    $('live').textContent = editing ? m.name + ' updated.'
+      : (qty > 1 ? qty + ' ' : '') + m.name + ' added to your order.';
   };
 }
 $('dlg').addEventListener('close', () => lastFocus && lastFocus.focus());
@@ -280,7 +325,9 @@ async function placeOrder(){
   $('pay').disabled = true;
   try{
     const r = await fetch(ORDER_URL,{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({source:'kiosk', items:cart, subtotal:t.sub, tax:t.tax, total:t.total})});
+      body:JSON.stringify({source:'kiosk',
+        items: cart.flatMap(({qty, ...drink}) => Array.from({length: qty}, () => ({...drink}))),
+        subtotal:t.sub, tax:t.tax, total:t.total})});
     if(!r.ok) throw new Error('HTTP ' + r.status);
     const d = await r.json();
     const num = d.orderNumber;
@@ -309,7 +356,15 @@ async function placeOrder(){
 
 $('cats').onclick = e => { const b = e.target.closest('button'); if(!b) return; cat = b.dataset.c; renderCats(); renderGrid(); };
 $('grid').onclick = e => { const b = e.target.closest('.drink'); if(b) openCustomize(MENU.find(m => m.id==b.dataset.id)); };
-$('cart').onclick = e => { const b = e.target.closest('.rm'); if(b){ cart.splice(b.dataset.k,1); renderCart(); } };
+$('cart').onclick = e => {
+  const rm = e.target.closest('.rm'), ed = e.target.closest('.edit');
+  if (rm) { cart.splice(rm.dataset.k, 1); renderCart(); }
+  else if (ed) {
+    const k = Number(ed.dataset.k);
+    const m = MENU.find(x => x.id == cart[k].id) || {id:cart[k].id, name:cart[k].name, price:cart[k].price};
+    openCustomize(m, k);
+  }
+};
 $('clear').onclick = () => { cart = []; renderCart(); };
 $('pay').onclick = placeOrder;
 $('hc').onclick = e => { const on = document.body.classList.toggle('hc'); e.currentTarget.setAttribute('aria-pressed', on); };
@@ -340,7 +395,7 @@ $('zoom').oninput = e => { const v = e.target.value;
       const m = MENU.find(x => String(x.id) === addId);
       if (m) {
         cart.push({id:m.id, name:m.name, size:SIZES[0].n, temperature:TEMPS[0], sugar:SUGAR[4], ice:ICE[2],
-          toppings:[], price:m.price + SIZES[0].p});
+          toppings:[], price:m.price + SIZES[0].p, qty:1});
         renderCart();
         $('live').textContent = m.name + ' added to your order.';
       }
