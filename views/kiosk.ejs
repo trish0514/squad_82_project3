@@ -93,6 +93,9 @@
     #rotate{display:flex;position:fixed;inset:0;z-index:99;background:var(--ink);color:#fff;align-items:center;justify-content:center;text-align:center;padding:30px;font-size:1.3em}
   }
   #rewardNote{margin:0 20px 8px;padding:10px 12px;border-radius:10px;background:#e6f4ec;color:var(--accent);font-weight:800;font-size:.8em}
+  .payrow{display:flex;gap:8px;margin:0 20px 12px}
+  .payrow button{flex:1;background:transparent;border:1px solid var(--ink);border-radius:10px;font-weight:700}
+  .payrow button[aria-pressed="true"]{background:var(--ink);color:#fff}
 </style>
 </head>
 <body data-free="<%= freeDrinks %>">
@@ -141,6 +144,10 @@
       <div><span>Subtotal</span><span id="sub">$0.00</span></div>
       <div><span>Tax (8.25%)</span><span id="tax">$0.00</span></div>
       <div class="t"><span>Total</span><span id="tot">$0.00</span></div>
+    </div>
+    <div class="payrow" role="group" aria-label="Payment method">
+      <button data-pay="Cash" aria-pressed="false">Cash</button>
+      <button data-pay="Card" aria-pressed="false">Card</button>
     </div>
     <button class="clear" id="clear">Clear order</button>
     <button class="pay" id="pay" disabled>Place order</button>
@@ -196,7 +203,7 @@ const TOPS   = [{n:'Boba',p:0.75},{n:'Lychee jelly',p:0.75},{n:'Pudding',p:0.75}
 const $ = id => document.getElementById(id);
 const isSlush = m => /slush/i.test(m.category || '') || /slush/i.test(m.name || '');
 const money = n => '$' + n.toFixed(2);
-let cat = 'milk', cart = [], lastFocus = null;
+let cat = 'milk', cart = [], lastFocus = null, payment = '';
 
 const DRINK_IMAGES = {
   'Classic Milk Tea': '/images/classic-milk-tea.webp',
@@ -395,7 +402,7 @@ async function placeOrder(){
   $('pay').disabled = true;
   try{
     const r = await fetch(ORDER_URL,{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({source:'kiosk',
+      body:JSON.stringify({source:'kiosk', payment: payment,
         items: cart.flatMap(({qty, ...drink}) => Array.from({length: qty}, () => ({...drink}))),
         subtotal:t.sub, tax:t.tax, total:t.total})});
     if(!r.ok) throw new Error('HTTP ' + r.status);
@@ -413,7 +420,7 @@ async function placeOrder(){
       $('dlg').showModal();
       $('ok').onclick = () => $('dlg').close();
       $('exit').onclick = () => { location.href = '/login'; };
-    cart = []; renderCart();
+    cart = []; setPay(''); renderCart();
   }catch(e){
     console.error('Order failed', e);
     $('dlg').innerHTML = `<div class="done"><h2 id="dlgTitle">Sorry, something went wrong.</h2>
@@ -438,6 +445,12 @@ $('cart').onclick = e => {
 };
 $('clear').onclick = () => { cart = []; renderCart(); };
 $('pay').onclick = placeOrder;
+//payment: Cash or Card
+function setPay(p){
+  payment = p;
+  document.querySelectorAll('[data-pay]').forEach(b => b.setAttribute('aria-pressed', b.dataset.pay === p));
+}
+document.querySelectorAll('[data-pay]').forEach(b => b.onclick = () => setPay(b.dataset.pay));
 $('hc').onclick = e => { const on = document.body.classList.toggle('hc'); e.currentTarget.setAttribute('aria-pressed', on); };
 $('zoom').oninput = e => { const v = e.target.value;
   document.documentElement.style.setProperty('--fs', (v / 100 * 20) + 'px');
