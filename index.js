@@ -636,11 +636,20 @@ app.post('/manager/recommended', async (req, res) => {
   res.redirect('/manager');
 });
 
+// Items with no drink options (no size, temperature, sugar, ice or toppings):
+// anything in these categories, plus these items by name.
+// Compared without caring about capital letters.
+const FOOD_CATEGORIES = ['food'];
+const FOOD_NAMES = ['bubble waffle'];
+const low = s => String(s || '').trim().toLowerCase();
+const isFoodItem = (category, name) =>
+  FOOD_CATEGORIES.includes(low(category)) || FOOD_NAMES.includes(low(name));
+
 app.get('/api/menu', async (req, res) => {
   try {
     const { rows } = await pool.query(
       'SELECT id, name, category, price FROM menu_items ORDER BY id');
-    res.json(rows);
+    res.json(rows.map(r => ({ ...r, isFood: isFoodItem(r.category, r.name) })));
   } catch (e) {
     console.error(e);
     res.status(500).json({ error: 'Could not load menu' });
@@ -686,13 +695,22 @@ app.post('/api/orders', async (req, res) => {
       [customerId, source || 'kiosk', subtotal, tax, total, payment]);
     const orderId = o.rows[0].id;
 
+    // Look up which items are food, so their drink options are never saved
+    const { rows: cats } = await client.query(
+      'SELECT id, name, category FROM menu_items WHERE id = ANY($1::int[])',
+      [[...new Set(lines.map(l => Number(l.id)))]]);
+    const foodIds = new Set(cats.filter(c => isFoodItem(c.category, c.name)).map(c => c.id));
+
     for (const l of lines) {
+      const food = foodIds.has(Number(l.id));
       await client.query(
         `INSERT INTO kiosk_order_items
           (order_id, menu_item_id, size, temperature, sugar, ice, toppings, price, is_reward)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-        [orderId, l.id, l.size, l.temperature === 'Hot' ? 'Hot' : 'Cold',
-        l.sugar, l.ice, l.toppings, l.price, l.isReward]);
+        food
+          ? [orderId, l.id, null, null, null, null, [], l.price, l.isReward]
+          : [orderId, l.id, l.size, l.temperature === 'Hot' ? 'Hot' : 'Cold',
+             l.sugar, l.ice, l.toppings, l.price, l.isReward]);
     }
 
     // Re-check so the kiosk knows if another free drink is waiting
