@@ -249,7 +249,9 @@ function totals(){
 function renderCart(){
   $('cart').innerHTML = cart.length ? cart.map((i,k)=>
     `<li><strong>${i.qty > 1 ? `<span class="qty">${i.qty} ×</span> ` : ''}${i.name}</strong>
-      <span class="opts">${money(lineCost(k))} · ${i.size}, ${i.temperature}, ${i.sugar} sugar${i.temperature === 'Cold' && !isSlush(i) ? ', ' + i.ice : ''}${i.toppings.length?', '+i.toppings.join(', '):''}</span>
+      <span class="opts">${money(lineCost(k))} · ${isWater(i)
+  ? 'Regular water'
+  : `${i.size}, ${i.temperature}, ${i.sugar} sugar${i.temperature === 'Cold' && !isSlush(i) ? ', ' + i.ice : ''}${i.toppings.length ? ', ' + i.toppings.join(', ') : ''}`}</span>
       <span class="btns">
         <button class="edit" data-k="${k}" aria-label="Edit ${i.name}">Edit</button>
         <button class="rm" data-k="${k}" aria-label="Remove ${i.name}">Remove</button>
@@ -262,8 +264,41 @@ function radios(name, items, checked, disabled=false){
   return items.map((t,i)=>{const label = t.n ? `${t.n}${t.p?` (+${money(t.p)})`:''}` : t;
     return `<label><input type="radio" name="${name}" value="${i}" ${i===checked?'checked':''} ${disabled?'disabled':''}><span>${label}</span></label>`}).join('');
 }
+
+function isWater(m){
+    return m.name.trim().toLowerCase() == 'water';
+}
+
+function addWater(m, qty = 1, editIndex){
+  const line = {
+    id: m.id,
+    name: m.name,
+    size: 'Regular',
+    temperature: 'Cold',
+    sugar: '0%',
+    ice: 'Regular ice',
+    toppings: [],
+    price: m.price,
+    qty
+  };
+
+  if (editIndex !== undefined) {
+    cart[editIndex] = line;
+  } else {
+    cart.push(line);
+  }
+
+  renderCart();
+  $('live').textContent = m.name +
+    (editIndex !== undefined ? ' updated.' : ' added to your order.');
+}
+
 // Opens the drink options. Pass editIndex to change a drink already in the cart.
 function openCustomize(m, editIndex){
+  if(isWater(m) && editIndex === undefined){
+    addWater(m);
+    return;
+  }
   lastFocus = document.activeElement;
   const slush = isSlush(m);   // slushes: no hot option, no ice level
   const editing = editIndex !== undefined;
@@ -294,6 +329,11 @@ function openCustomize(m, editIndex){
     <fieldset><legend>Toppings</legend><div class="choices">${TOPS.map((t,i)=>
       `<label><input type="checkbox" name="top" value="${i}" ${topsOn.includes(t.n) ? 'checked' : ''}><span>${t.n} (+${money(t.p)})</span></label>`).join('')}</div></fieldset>
     <div class="actions"><button type="button" id="cx">Cancel</button><button class="add" type="submit">${editing ? 'Save changes' : 'Add to order'}</button></div></form>`;
+  if (isWater(m)) {
+    $('f').querySelectorAll('fieldset').forEach((field, index) => {
+      if (index > 0) field.hidden = true;
+    });
+  }
   $('dlg').showModal();
   $('cx').onclick = () => $('dlg').close();
 
@@ -312,6 +352,11 @@ function openCustomize(m, editIndex){
   });
   $('f').onsubmit = e => {
     e.preventDefault();
+    if (isWater(m)) {
+      addWater(m, qty, editIndex);
+      $('dlg').close();
+      return;
+    }
     const f = new FormData($('f')), size = SIZES[f.get('size')];
     const tops = f.getAll('top').map(i => TOPS[i]);
     const temp = slush ? 'Cold' : TEMPS[f.get('temp')];   // disabled inputs aren't in FormData
@@ -400,7 +445,7 @@ $('zoom').oninput = e => { const v = e.target.value;
     if (addId) {
       const m = MENU.find(x => String(x.id) === addId);
       if (m) {
-        cart.push({id:m.id, name:m.name, size:SIZES[0].n, temperature:TEMPS[0], sugar:SUGAR[4], ice:ICE[2],
+        cart.push({id:m.id, name:m.name, size:SIZES[0].n, temperature:TEMPS[0], sugar: isWater(m) ? '0%' : SUGAR[4], ice:ICE[2],
           toppings:[], price:m.price + SIZES[0].p, qty:1});
         renderCart();
         $('live').textContent = m.name + ' added to your order.';
