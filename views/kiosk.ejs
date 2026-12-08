@@ -251,9 +251,9 @@ function totals(){
 function renderCart(){
   $('cart').innerHTML = cart.length ? cart.map((i,k)=>
     `<li><strong>${i.qty > 1 ? `<span class="qty">${i.qty} ×</span> ` : ''}${i.name}</strong>
-      <span class="opts">${money(lineCost(k))} · ${isWater(i)
+      <span class="opts">${money(lineCost(k))}${isFood(i) ? '' : ' · ' + (isWater(i)
   ? 'Regular water'
-  : `${i.size}, ${i.temperature}, ${i.sugar} sugar${i.temperature === 'Cold' && !isSlush(i) ? ', ' + i.ice : ''}${i.toppings.length ? ', ' + i.toppings.join(', ') : ''}`}</span>
+  : `${i.size}, ${i.temperature}, ${i.sugar} sugar${i.temperature === 'Cold' && !isSlush(i) ? ', ' + i.ice : ''}${i.toppings.length ? ', ' + i.toppings.join(', ') : ''}`)}</span>
       <span class="btns">
         <button class="edit" data-k="${k}" aria-label="Edit ${i.name}">Edit</button>
         <button class="rm" data-k="${k}" aria-label="Remove ${i.name}">Remove</button>
@@ -269,6 +269,13 @@ function radios(name, items, checked, disabled=false){
 
 function isWater(m){
     return m.name.trim().toLowerCase() == 'water';
+}
+
+// Items with no options at all, only quantity. The server marks them with isFood
+// (Food category or Bubble Waffle); the name check is a backup if the flag is missing.
+const NO_OPTIONS = ['bubble waffle'];
+function isFood(m){
+  return !!m.isFood || NO_OPTIONS.includes(String(m.name || '').trim().toLowerCase());
 }
 
 function addWater(m, qty = 1, editIndex){
@@ -302,6 +309,7 @@ function openCustomize(m, editIndex){
     return;
   }
   lastFocus = document.activeElement;
+  const food = isFood(m);     // food: quantity only
   const slush = isSlush(m);   // slushes: no hot option, no ice level
   const editing = editIndex !== undefined;
   const cur = editing ? cart[editIndex] : null;
@@ -324,12 +332,12 @@ function openCustomize(m, editIndex){
         <output id="qVal" aria-live="polite">${qty}</output>
         <button type="button" id="qPlus" aria-label="More">+</button>
       </div></fieldset>
-    <fieldset><legend>Size</legend><div class="choices">${radios('size',SIZES,sizeI)}</div></fieldset>
+    ${food ? '' : `<fieldset><legend>Size</legend><div class="choices">${radios('size',SIZES,sizeI)}</div></fieldset>
     <fieldset ${slush?'disabled':''}><legend>Cold or Hot</legend><div class="choices">${radios('temp',TEMPS,tempI,slush)}</div></fieldset>
     <fieldset><legend>Sugar level</legend><div class="choices">${radios('sugar',SUGAR,sugarI)}</div></fieldset>
     <fieldset id="iceSet" ${slush?'disabled':''} ${TEMPS[tempI] === 'Hot' ? 'hidden' : ''}><legend>Ice</legend><div class="choices">${radios('ice',ICE,iceI,slush)}</div></fieldset>
     <fieldset><legend>Toppings</legend><div class="choices">${TOPS.map((t,i)=>
-      `<label><input type="checkbox" name="top" value="${i}" ${topsOn.includes(t.n) ? 'checked' : ''}><span>${t.n} (+${money(t.p)})</span></label>`).join('')}</div></fieldset>
+      `<label><input type="checkbox" name="top" value="${i}" ${topsOn.includes(t.n) ? 'checked' : ''}><span>${t.n} (+${money(t.p)})</span></label>`).join('')}</div></fieldset>`}
     <div class="actions"><button type="button" id="cx">Cancel</button><button class="add" type="submit">${editing ? 'Save changes' : 'Add to order'}</button></div></form>`;
   if (isWater(m)) {
     $('f').querySelectorAll('fieldset').forEach((field, index) => {
@@ -350,10 +358,19 @@ function openCustomize(m, editIndex){
   setQty(qty);
 
   $('f').addEventListener('change', e => {
-    if (e.target.name === 'temp') $('iceSet').hidden = e.target.value === '1';
+    if (e.target.name === 'temp' && $('iceSet')) $('iceSet').hidden = e.target.value === '1';
   });
   $('f').onsubmit = e => {
     e.preventDefault();
+    if (food) {
+      const line = {id:m.id, name:m.name, isFood:true, size:null, temperature:null, sugar:null,
+        ice:null, toppings:[], price:m.price, qty};
+      if (editing) cart[editIndex] = line; else cart.push(line);
+      $('dlg').close(); renderCart();
+      $('live').textContent = editing ? m.name + ' updated.'
+        : (qty > 1 ? qty + ' ' : '') + m.name + ' added to your order.';
+      return;
+    }
     if (isWater(m)) {
       addWater(m, qty, editIndex);
       $('dlg').close();
@@ -414,7 +431,8 @@ $('cart').onclick = e => {
   if (rm) { cart.splice(rm.dataset.k, 1); renderCart(); }
   else if (ed) {
     const k = Number(ed.dataset.k);
-    const m = MENU.find(x => x.id == cart[k].id) || {id:cart[k].id, name:cart[k].name, price:cart[k].price};
+    const m = MENU.find(x => x.id == cart[k].id) ||
+      {id:cart[k].id, name:cart[k].name, price:cart[k].price, isFood:cart[k].isFood};
     openCustomize(m, k);
   }
 };
@@ -446,7 +464,12 @@ $('zoom').oninput = e => { const v = e.target.value;
     const addId = new URLSearchParams(location.search).get('add');
     if (addId) {
       const m = MENU.find(x => String(x.id) === addId);
-      if (m) {
+      if (m && isFood(m)) {
+        cart.push({id:m.id, name:m.name, isFood:true, size:null, temperature:null, sugar:null, ice:null,
+          toppings:[], price:m.price, qty:1});
+        renderCart();
+        $('live').textContent = m.name + ' added to your order.';
+      } else if (m) {
         cart.push({id:m.id, name:m.name, size:SIZES[0].n, temperature:TEMPS[0], sugar: isWater(m) ? '0%' : SUGAR[4], ice:ICE[2],
           toppings:[], price:m.price + SIZES[0].p, qty:1});
         renderCart();
