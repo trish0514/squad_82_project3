@@ -249,7 +249,7 @@ function totals(){
 function renderCart(){
   $('cart').innerHTML = cart.length ? cart.map((i,k)=>
     `<li><strong>${i.qty > 1 ? `<span class="qty">${i.qty} ×</span> ` : ''}${i.name}</strong>
-      <span class="opts">${money(lineCost(k))} · ${i.size}, ${i.temperature}, ${i.sugar} sugar${i.temperature === 'Cold' ? ', ' + i.ice : ''}${i.toppings.length?', '+i.toppings.join(', '):''}</span>
+      <span class="opts">${money(lineCost(k))} · ${i.size}, ${i.temperature}, ${i.sugar} sugar${i.temperature === 'Cold' && !isSlush(i) ? ', ' + i.ice : ''}${i.toppings.length?', '+i.toppings.join(', '):''}</span>
       <span class="btns">
         <button class="edit" data-k="${k}" aria-label="Edit ${i.name}">Edit</button>
         <button class="rm" data-k="${k}" aria-label="Remove ${i.name}">Remove</button>
@@ -265,6 +265,7 @@ function radios(name, items, checked, disabled=false){
 // Opens the drink options. Pass editIndex to change a drink already in the cart.
 function openCustomize(m, editIndex){
   lastFocus = document.activeElement;
+  const slush = isSlush(m);   // slushes: no hot option, no ice level
   const editing = editIndex !== undefined;
   const cur = editing ? cart[editIndex] : null;
   const at = (list, value, fallback) => {
@@ -272,9 +273,9 @@ function openCustomize(m, editIndex){
     return k === -1 ? fallback : k;
   };
   const sizeI  = cur ? at(SIZES, cur.size, 0) : 0;
-  const tempI  = cur ? at(TEMPS, cur.temperature, 0) : 0;
+  const tempI  = (cur && !slush) ? at(TEMPS, cur.temperature, 0) : 0;   // slushes are always Cold
   const sugarI = cur ? at(SUGAR, cur.sugar, SUGAR.indexOf('100%')) : SUGAR.indexOf('100%');
-  const iceI   = cur && cur.temperature !== 'Hot' ? at(ICE, cur.ice, ICE.indexOf('Regular ice')) : ICE.indexOf('Regular ice');
+  const iceI   = (cur && cur.temperature !== 'Hot' && !slush) ? at(ICE, cur.ice, ICE.indexOf('Regular ice')) : ICE.indexOf('Regular ice');
   const topsOn = cur ? cur.toppings : [];
   let qty = cur ? cur.qty : 1;
 
@@ -287,9 +288,9 @@ function openCustomize(m, editIndex){
         <button type="button" id="qPlus" aria-label="More">+</button>
       </div></fieldset>
     <fieldset><legend>Size</legend><div class="choices">${radios('size',SIZES,sizeI)}</div></fieldset>
-    <fieldset><legend>Cold or Hot</legend><div class="choices">${radios('temp',TEMPS,tempI)}</div></fieldset>
+    <fieldset ${slush?'disabled':''}><legend>Cold or Hot</legend><div class="choices">${radios('temp',TEMPS,tempI,slush)}</div></fieldset>
     <fieldset><legend>Sugar level</legend><div class="choices">${radios('sugar',SUGAR,sugarI)}</div></fieldset>
-    <fieldset id="iceSet" ${TEMPS[tempI] === 'Hot' ? 'hidden' : ''}><legend>Ice</legend><div class="choices">${radios('ice',ICE,iceI)}</div></fieldset>
+    <fieldset id="iceSet" ${slush?'disabled':''} ${TEMPS[tempI] === 'Hot' ? 'hidden' : ''}><legend>Ice</legend><div class="choices">${radios('ice',ICE,iceI,slush)}</div></fieldset>
     <fieldset><legend>Toppings</legend><div class="choices">${TOPS.map((t,i)=>
       `<label><input type="checkbox" name="top" value="${i}" ${topsOn.includes(t.n) ? 'checked' : ''}><span>${t.n} (+${money(t.p)})</span></label>`).join('')}</div></fieldset>
     <div class="actions"><button type="button" id="cx">Cancel</button><button class="add" type="submit">${editing ? 'Save changes' : 'Add to order'}</button></div></form>`;
@@ -313,9 +314,9 @@ function openCustomize(m, editIndex){
     e.preventDefault();
     const f = new FormData($('f')), size = SIZES[f.get('size')];
     const tops = f.getAll('top').map(i => TOPS[i]);
-    const temp = TEMPS[f.get('temp')];
+    const temp = slush ? 'Cold' : TEMPS[f.get('temp')];   // disabled inputs aren't in FormData
     const line = {id:m.id, name:m.name, size:size.n, temperature:temp, sugar:SUGAR[f.get('sugar')],
-      ice: temp === 'Hot' ? 'No ice' : ICE[f.get('ice')],
+      ice: slush ? 'Regular ice' : (temp === 'Hot' ? 'No ice' : ICE[f.get('ice')]),
       toppings:tops.map(t=>t.n), price:m.price+size.p+tops.reduce((s,t)=>s+t.p,0), qty};
     if (editing) cart[editIndex] = line; else cart.push(line);
     $('dlg').close(); renderCart();
