@@ -172,6 +172,12 @@ async function getRewards(db, customerId) {
   return { paid, redeemed, freeDrinks, filled };
 }
 
+// Topping names the kiosk/cashier send that are called something else in inventory_items
+// (lowercase topping name -> lowercase inventory name, with or without the "(unit)" part).
+const TOPPING_TO_INVENTORY = {
+  'boba': 'tapioca pearls'
+};
+
 // Turns menu_items.ingredients into a clean list of ingredient names.
 // Works whether the column is a text array, JSON, or a comma-separated string.
 function parseIngredients(value) {
@@ -750,21 +756,38 @@ app.post('/api/orders', async (req, res) => {
       const names = new Set([
         ...(ingredientsById.get(Number(l.id)) || []),
         ...toppings.map(t => String(t).trim().toLowerCase()).filter(Boolean)
+          .map(t => TOPPING_TO_INVENTORY[t] || t)
       ]);
       for (const name of names) {
         used.set(name, (used.get(name) || 0) + 1);
       }
     }
     if (used.size) {
-      const { rows: updated } = await client.query(
-        `UPDATE inventory_items inv
-            SET quantity = GREATEST(inv.quantity - u.n, 0)
-           FROM unnest($1::text[], $2::int[]) AS u(name, n)
-          WHERE lower(trim(inv.name)) = u.name
-        RETURNING lower(trim(inv.name)) AS name`,
-        [[...used.keys()], [...used.values()]]);
-      const hit = new Set(updated.map(r => r.name));
-      const missing = [...used.keys()].filter(n => !hit.has(n));
+      // Match each name to an inventory row. The full name wins ("aloe vera (scoops)"),
+      // otherwise the name without a trailing "(...)" unit note is used, so a topping
+      // called "Aloe vera" finds the row "Aloe Vera (scoops)".
+      const norm = s => String(s).trim().toLowerCase();
+      const stripUnit = s => norm(s).replace(/\s*\([^)]*\)\s*$/, '');
+      const { rows: invRows } = await client.query('SELECT id, name FROM inventory_items');
+      const byFull = new Map(invRows.map(r => [norm(r.name), r.id]));
+      const byBase = new Map(invRows.map(r => [stripUnit(r.name), r.id]));
+
+      const usedById = new Map();                 // inventory id -> amount used
+      const missing = [];
+      for (const [name, n] of used) {
+        const id = byFull.get(name) ?? byBase.get(stripUnit(name));
+        if (id === undefined) { missing.push(name); continue; }
+        usedById.set(id, (usedById.get(id) || 0) + n);
+      }
+
+      if (usedById.size) {
+        await client.query(
+          `UPDATE inventory_items inv
+              SET quantity = GREATEST(inv.quantity - u.n, 0)
+             FROM unnest($1::int[], $2::int[]) AS u(id, n)
+            WHERE inv.id = u.id`,
+          [[...usedById.keys()], [...usedById.values()]]);
+      }
       if (missing.length) {
         console.warn('Ingredients not found in inventory_items:', missing.join(', '));
       }
