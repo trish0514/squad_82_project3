@@ -198,8 +198,7 @@ const SIZES  = [{n:'Regular',p:0},{n:'Large',p:0.75},{n:'Extra large',p:1.25}];
 const SUGAR  = ['0%','30%','50%','70%','100%', '125%'];
 const ICE    = ['No ice','Less ice','Regular ice','Extra ice'];
 const TEMPS  = ['Cold','Hot'];
-const TOPS   = [{n:'Boba',p:0.75},{n:'Lychee jelly',p:0.75},{n:'Pudding',p:0.75},{n:'Aloe vera',p:0.75},{n:'Cheese foam',p:1.25},{n:'Red bean',p:0.75},{n:'Grass jelly',p:0.75},{n:'Popping boba',p:0.75},{n:'Coconut jelly',p:0.75},{n:'Crema',p:1.00}];
-const MILK   = [{n:'As made',p:0},{n:'Oat milk',p:0.5},{n:'Almond milk',p:0.5},{n:'Lactose-free milk',p:0.5}];   // non-default milk is saved with the toppings
+const TOPS   = [{n:'Boba',p:0.75},{n:'Lychee jelly',p:0.75},{n:'Pudding',p:0.75},{n:'Aloe vera',p:0.75},{n:'Cheese foam',p:1.25},{n:'Red bean',p:0.75},{n:'Grass jelly',p:0.75},{n:'Popping boba',p:0.75},{n:'Coconut jelly',p:0.75},{n:'Crema',p:1.00},{n:'Crystal boba',p:0.75},{n:'Mini boba',p:0.75},{n:'Rainbow jelly',p:0.75},{n:'Coffee jelly',p:0.75},{n:'Taro balls',p:1.00},{n:'Mochi',p:1.00},{n:'Oreo crumbs',p:0.75},{n:'Whipped cream',p:0.75},{n:'Chia seeds',p:0.50},{n:'Sea salt cream',p:1.25}];
 
 const $ = id => document.getElementById(id);
 const isSlush = m => /slush/i.test(m.category || '') || /slush/i.test(m.name || '');
@@ -332,7 +331,6 @@ function openCustomize(m, editIndex){
   const sugarI = cur ? at(SUGAR, cur.sugar, SUGAR.indexOf('100%')) : SUGAR.indexOf('100%');
   const iceI   = (cur && cur.temperature !== 'Hot' && !slush) ? at(ICE, cur.ice, ICE.indexOf('Regular ice')) : ICE.indexOf('Regular ice');
   const topsOn = cur ? cur.toppings : [];
-  const milkI  = cur ? Math.max(0, MILK.findIndex(x => (cur.toppings || []).includes(x.n))) : 0;
   let qty = cur ? cur.qty : 1;
 
   $('dlg').innerHTML = `<form method="dialog" class="dlg" id="f">
@@ -346,7 +344,6 @@ function openCustomize(m, editIndex){
     ${food ? '' : `<fieldset><legend>Size</legend><div class="choices">${radios('size',SIZES,sizeI)}</div></fieldset>
     <fieldset ${slush?'disabled':''}><legend>Cold or Hot</legend><div class="choices">${radios('temp',TEMPS,tempI,slush)}</div></fieldset>
     <fieldset><legend>Sugar level</legend><div class="choices">${radios('sugar',SUGAR,sugarI)}</div></fieldset>
-    <fieldset><legend>Milk</legend><div class="choices">${radios('milk',MILK,milkI)}</div></fieldset>
     <fieldset id="iceSet" ${slush?'disabled':''} ${TEMPS[tempI] === 'Hot' ? 'hidden' : ''}><legend>Ice</legend><div class="choices">${radios('ice',ICE,iceI,slush)}</div></fieldset>
     <fieldset><legend>Toppings</legend><div class="choices">${TOPS.map((t,i)=>
       `<label><input type="checkbox" name="top" value="${i}" ${topsOn.includes(t.n) ? 'checked' : ''}><span>${t.n} (+${money(t.p)})</span></label>`).join('')}</div></fieldset>`}
@@ -390,11 +387,10 @@ function openCustomize(m, editIndex){
     }
     const f = new FormData($('f')), size = SIZES[f.get('size')];
     const tops = f.getAll('top').map(i => TOPS[i]);
-    const milk = MILK[f.get('milk') || 0];
     const temp = slush ? 'Cold' : TEMPS[f.get('temp')];   // disabled inputs aren't in FormData
     const line = {id:m.id, name:m.name, size:size.n, temperature:temp, sugar:SUGAR[f.get('sugar')],
       ice: slush ? 'Regular ice' : (temp === 'Hot' ? 'No ice' : ICE[f.get('ice')]),
-      toppings:(milk.p ? [milk.n] : []).concat(tops.map(t=>t.n)), price:m.price+size.p+milk.p+tops.reduce((s,t)=>s+t.p,0), qty};
+      toppings:tops.map(t=>t.n), price:m.price+size.p+tops.reduce((s,t)=>s+t.p,0), qty};
     if (editing) cart[editIndex] = line; else cart.push(line);
     $('dlg').close(); renderCart();
     $('live').textContent = editing ? m.name + ' updated.'
