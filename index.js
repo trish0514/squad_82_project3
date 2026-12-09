@@ -735,7 +735,7 @@ app.post('/api/orders', async (req, res) => {
     }
 
     // Inventory: every drink ordered uses one of each ingredient listed in
-    // menu_items.ingredients. Done in the same transaction as the order, so the
+    // menu_items.ingredients, and one of each topping added to it. Done in the same transaction as the order, so the
     // stock only drops if the order is saved.
     const { rows: ingRows } = await client.query(
       'SELECT id, ingredients FROM menu_items WHERE id = ANY($1::int[])',
@@ -744,7 +744,14 @@ app.post('/api/orders', async (req, res) => {
 
     const used = new Map();                       // ingredient name -> amount used
     for (const l of lines) {
-      for (const name of ingredientsById.get(Number(l.id)) || []) {
+      // Drink ingredients, plus one of each topping added to this drink.
+      // A topping already in the drink's ingredient list is not counted twice.
+      const toppings = Array.isArray(l.toppings) ? l.toppings : [];
+      const names = new Set([
+        ...(ingredientsById.get(Number(l.id)) || []),
+        ...toppings.map(t => String(t).trim().toLowerCase()).filter(Boolean)
+      ]);
+      for (const name of names) {
         used.set(name, (used.get(name) || 0) + 1);
       }
     }
