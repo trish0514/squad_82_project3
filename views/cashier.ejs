@@ -199,13 +199,18 @@ footer{grid-column:1/-1;display:flex;justify-content:space-between;padding:6px 2
   }
 
   const isSlush = i => /slush/i.test(i.name || '') || /slush/i.test((MENU.find(m => m.id == i.id) || {}).category || '');
-  const unit = i => i.base + SIZES[i.size].p + i.tops.reduce((s, t) => s + TOPS[t].p, 0);
+  const isWater = i =>
+  String(i.name || '').trim().toLowerCase() === 'water';
+
+  const isFood = i => !!i.isFood || String(i.name || '').trim().toLowerCase() === 'bubble waffle';
+  const unit = i => (isWater(i) || isFood(i)) ? i.base : i.base + SIZES[i.size].p + i.tops.reduce((s, t) => s + TOPS[t].p, 0);
   function pressed(sel, attr, val){ document.querySelectorAll(sel).forEach(b => b.setAttribute('aria-pressed', b.dataset[attr] == val)); }
 
   function renderCart(){
     $('cart').innerHTML = cart.length ? cart.map((i, k) =>
       `<li><button data-k="${k}" aria-current="${k === sel}"><strong>${i.qty} × ${i.name}</strong><span>${money(unit(i) * i.qty)}</span>
-      <span class="opts">${SIZES[i.size].n}, ${TEMPS[i.temp]}, ${SUGAR[i.sugar]} sugar${i.temp === 0 && !isSlush(i) ? ', ' + ICE[i.ice] : ''}${i.tops.length ? ', ' + i.tops.map(t => TOPS[t].n).join(', ') : ''}</span></button></li>`).join('')
+      <span class="opts">${isFood(i) ? '': isWater(i) ? 'Regular water' : `${SIZES[i.size].n}, ${TEMPS[i.temp]}, ${SUGAR[i.sugar]} sugar${i.temp === 0 && !isSlush(i) ? ', ' + ICE[i.ice] : ''}${i.tops.length ? ', ' + i.tops.map(t => TOPS[t].n).join(', ') : ''}`}</span>
+      </button></li>`).join('')
       : '<li class="empty">Order is empty. Tap a drink to begin.</li>';
     const sub = cart.reduce((s, i) => s + unit(i) * i.qty, 0);
     $('sub').textContent = money(sub); $('tax').textContent = money(sub * TAX); $('tot').textContent = money(sub * (1 + TAX));
@@ -215,6 +220,17 @@ footer{grid-column:1/-1;display:flex;justify-content:space-between;padding:6px 2
   function renderCustom(){
     const i = cart[sel];
     if (!i){ $('custom').innerHTML = '<h2>Customize</h2><p class="empty">Select a drink in your order to change its sugar, ice, or toppings.</p>'; return; }
+    if (isWater(i) || isFood(i)) {
+      $('custom').innerHTML = `<h2>${i.qty} ${esc(i.name)}</h2>
+        <div class="step">
+          <button data-d="-1" aria-label="Fewer">−</button>
+          <output>${i.qty}</output>
+          <button data-d="1" aria-label="More">+</button>
+        </div>
+        <button class="link" data-rm="1">Remove item</button>
+        `;
+      return;
+    }
     const slush = isSlush(i);
     const chips = (arr, key, cur, lab, dis) => arr.map((t, k) => `<button class="chip" data-${key}="${k}" aria-pressed="${cur === k}" ${dis ? 'disabled' : ''}>${lab(t)}</button>`).join('');
     $('custom').innerHTML = `<h2>${i.qty} ${i.name}</h2>
@@ -235,7 +251,7 @@ footer{grid-column:1/-1;display:flex;justify-content:space-between;padding:6px 2
     else if (d){ 
       const m = MENU.find(x => x.id == d.dataset.id); 
       if (!m) return;
-      cart.push({id:m.id, name:m.name, base:m.price, qty, size, temp:0, sugar:SUGAR.indexOf('100%'), ice:2, tops:[]}); 
+      cart.push({id: m.id, name: m.name, isFood: isFood(m), base: m.price, qty, size: (isWater(m) || isFood(m)) ? 0 : size, temp: 0, sugar: (isWater(m) || isFood(m))  ? 0  : SUGAR.indexOf('100%'),ice: 2, tops: []});
       sel = cart.length - 1; 
       refresh();
     }
