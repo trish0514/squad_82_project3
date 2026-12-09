@@ -1,9 +1,10 @@
 <%
-  const sizes = [{n:'Regular', p:0}, {n:'Large', p:0.75}];
+  const sizes = [{n:'Regular', p:0}, {n:'Large', p:0.75}, {n:'Extra large', p:1.25}];
   const sugar = ['0%','30%','50%','70%','100%','125%'];
   const temps = ['Cold','Hot'];
   const ice = ['No ice','Less ice','Regular ice','Extra ice'];
-  const tops = [{n:'Boba',p:0.75},{n:'Lychee jelly',p:0.75},{n:'Pudding',p:0.75},{n:'Aloe vera',p:0.75},{n:'Cheese foam',p:1.25}];
+  const tops = [{n:'Boba',p:0.75},{n:'Lychee jelly',p:0.75},{n:'Pudding',p:0.75},{n:'Aloe vera',p:0.75},{n:'Cheese foam',p:1.25},{n:'Red bean',p:0.75},{n:'Grass jelly',p:0.75},{n:'Popping boba',p:0.75},{n:'Coconut jelly',p:0.75},{n:'Crema',p:1.00}];
+  const milk = [{n:'As made',p:0},{n:'Oat milk',p:0.5},{n:'Almond milk',p:0.5},{n:'Lactose-free milk',p:0.5}];
   const tax = 0.0825;
 %>
 <!DOCTYPE html>
@@ -130,6 +131,7 @@ footer{grid-column:1/-1;display:flex;justify-content:space-between;padding:6px 2
   const TEMPS = JSON.parse('<%- JSON.stringify(temps) %>');
   const ICE = JSON.parse('<%- JSON.stringify(ice) %>');
   const TOPS = JSON.parse('<%- JSON.stringify(tops) %>');
+  const MILK = JSON.parse('<%- JSON.stringify(milk) %>');
   const TAX = JSON.parse('<%- JSON.stringify(tax) %>');
   const $ = id => document.getElementById(id), money = n => '$' + n.toFixed(2);
   const DRINK_COLORS = {'Classic Milk Tea':'#c98a5b','Taro Milk Tea':'#b79ad6','Brown Sugar Milk':'#8a5a3b','Jasmine Milk Tea':'#e3d3a8','Mango Green Tea':'#f7b32b','Passion Fruit Tea':'#f2813a','Strawberry Lemon':'#e8506b','Peach Oolong':'#f4a58a','Ceremonial Matcha Latte':'#7bb661','Strawberry Matcha':'#a8c97a','Mango Slush':'#f7b32b','Lychee Slush':'#f1c9d4'};
@@ -195,13 +197,13 @@ footer{grid-column:1/-1;display:flex;justify-content:space-between;padding:6px 2
   }
 
   const isSlush = i => /slush/i.test(i.name || '') || /slush/i.test((MENU.find(m => m.id == i.id) || {}).category || '');
-  const unit = i => i.base + SIZES[i.size].p + i.tops.reduce((s, t) => s + TOPS[t].p, 0);
+  const unit = i => i.base + SIZES[i.size].p + MILK[i.milk || 0].p + i.tops.reduce((s, t) => s + TOPS[t].p, 0);
   function pressed(sel, attr, val){ document.querySelectorAll(sel).forEach(b => b.setAttribute('aria-pressed', b.dataset[attr] == val)); }
 
   function renderCart(){
     $('cart').innerHTML = cart.length ? cart.map((i, k) =>
       `<li><button data-k="${k}" aria-current="${k === sel}"><strong>${i.qty} × ${i.name}</strong><span>${money(unit(i) * i.qty)}</span>
-      <span class="opts">${SIZES[i.size].n}, ${TEMPS[i.temp]}, ${SUGAR[i.sugar]} sugar${i.temp === 0 && !isSlush(i) ? ', ' + ICE[i.ice] : ''}${i.tops.length ? ', ' + i.tops.map(t => TOPS[t].n).join(', ') : ''}</span></button></li>`).join('')
+      <span class="opts">${SIZES[i.size].n}, ${TEMPS[i.temp]}, ${SUGAR[i.sugar]} sugar${i.milk ? ', ' + MILK[i.milk].n : ''}${i.temp === 0 && !isSlush(i) ? ', ' + ICE[i.ice] : ''}${i.tops.length ? ', ' + i.tops.map(t => TOPS[t].n).join(', ') : ''}</span></button></li>`).join('')
       : '<li class="empty">Order is empty. Tap a drink to begin.</li>';
     const sub = cart.reduce((s, i) => s + unit(i) * i.qty, 0);
     $('sub').textContent = money(sub); $('tax').textContent = money(sub * TAX); $('tot').textContent = money(sub * (1 + TAX));
@@ -218,6 +220,7 @@ footer{grid-column:1/-1;display:flex;justify-content:space-between;padding:6px 2
       <fieldset><legend>Size</legend><div class="row">${chips(SIZES, 'sz', i.size, t => t.n + (t.p ? ` (+${money(t.p)})` : ''))}</div></fieldset>
       <fieldset class="${slush ? 'na' : ''}"><legend>Cold or Hot</legend><div class="row">${chips(TEMPS, 'tm', i.temp, t => t, slush)}</div></fieldset>
       <fieldset><legend>Sugar level</legend><div class="row">${chips(SUGAR, 'su', i.sugar, t => t)}</div></fieldset>
+      <fieldset><legend>Milk</legend><div class="row">${chips(MILK, 'mk', i.milk || 0, t => t.n + (t.p ? ` (+${money(t.p)})` : ''))}</div></fieldset>
       ${i.temp === 0 ? `<fieldset class="${slush ? 'na' : ''}"><legend>Ice</legend><div class="row">${chips(ICE, 'ic', i.ice, t => t, slush)}</div></fieldset>` : ''}
       <fieldset><legend>Toppings</legend><div class="row">${TOPS.map((t, k) => `<button class="chip" data-tp="${k}" aria-pressed="${i.tops.includes(k)}">${t.n} (+${money(t.p)})</button>`).join('')}</div></fieldset>
       <button class="link" data-rm="1">Remove drink</button>`;
@@ -231,7 +234,7 @@ footer{grid-column:1/-1;display:flex;justify-content:space-between;padding:6px 2
     else if (d){ 
       const m = MENU.find(x => x.id == d.dataset.id); 
       if (!m) return;
-      cart.push({id:m.id, name:m.name, base:m.price, qty, size, temp:0, sugar:SUGAR.length - 1, ice:isSlush(m) ? 2 : ICE.length - 1, tops:[]}); 
+      cart.push({id:m.id, name:m.name, base:m.price, qty, size, temp:0, sugar:SUGAR.indexOf('100%'), ice:2, milk:0, tops:[]}); 
       sel = cart.length - 1; 
       refresh();
     }
@@ -246,7 +249,7 @@ footer{grid-column:1/-1;display:flex;justify-content:space-between;padding:6px 2
     const i = cart[sel], t = e.target.closest('button'); if (!i || !t) return;
     const D = t.dataset;
     if (D.d) i.qty = Math.max(1, i.qty + +D.d);
-    else if (D.sz) i.size = +D.sz; else if (D.tm) i.temp = +D.tm; else if (D.su) i.sugar = +D.su; else if (D.ic) i.ice = +D.ic;
+    else if (D.sz) i.size = +D.sz; else if (D.tm) i.temp = +D.tm; else if (D.su) i.sugar = +D.su; else if (D.ic) i.ice = +D.ic; else if (D.mk) i.milk = +D.mk;
     else if (D.tp){ const k = +D.tp; i.tops = i.tops.includes(k) ? i.tops.filter(x => x !== k) : [...i.tops, k]; }
     else if (D.rm){ cart.splice(sel, 1); sel = cart.length - 1; }
     refresh();
@@ -258,7 +261,7 @@ footer{grid-column:1/-1;display:flex;justify-content:space-between;padding:6px 2
       const r = await fetch(ORDER_URL,{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({source:'pos', subtotal:sub, tax:tax, total:total,
           items:cart.flatMap(i => Array.from({length:i.qty}, () => ({id:i.id, name:i.name, size:SIZES[i.size].n, temperature:TEMPS[i.temp], sugar:SUGAR[i.sugar], ice:(i.temp === 1 || isSlush(i)) ? (isSlush(i) ? ICE[2] : 'No ice') : ICE[i.ice],
-            toppings:i.tops.map(t => TOPS[t].n), price:unit(i)})))})});
+            toppings:(i.milk ? [MILK[i.milk].n] : []).concat(i.tops.map(t => TOPS[t].n)), price:unit(i)})))})});
       if(!r.ok) throw new Error('HTTP ' + r.status);
       const d = await r.json();
       $('live').textContent = 'Order ' + d.orderNumber + ' placed.';
