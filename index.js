@@ -172,6 +172,27 @@ async function getRewards(db, customerId) {
   return { paid, redeemed, freeDrinks, filled };
 }
 
+// Turns menu_items.ingredients into a clean list of ingredient names.
+// Works whether the column is a text array, JSON, or a comma-separated string.
+function parseIngredients(value) {
+  if (value == null) return [];
+  let list = value;
+  if (typeof list === 'string') {
+    const t = list.trim();
+    if (t.startsWith('[')) {
+      try { list = JSON.parse(t); } catch { list = t.slice(1, -1).split(','); }
+    } else if (t.startsWith('{')) {
+      list = t.slice(1, -1).split(',');          // Postgres array literal
+    } else {
+      list = t.split(/[,;\n]/);
+    }
+  }
+  if (!Array.isArray(list)) return [];
+  return [...new Set(list
+    .map(x => String(x).trim().replace(/^"+|"+$/g, '').toLowerCase())
+    .filter(Boolean))];
+}
+
 // Home/other pages
 
 app.get('/', (req, res) => {
@@ -711,6 +732,35 @@ app.post('/api/orders', async (req, res) => {
           ? [orderId, l.id, null, null, null, null, [], l.price, l.isReward]
           : [orderId, l.id, l.size, l.temperature === 'Hot' ? 'Hot' : 'Cold',
              l.sugar, l.ice, l.toppings, l.price, l.isReward]);
+    }
+
+    // Inventory: every drink ordered uses one of each ingredient listed in
+    // menu_items.ingredients. Done in the same transaction as the order, so the
+    // stock only drops if the order is saved.
+    const { rows: ingRows } = await client.query(
+      'SELECT id, ingredients FROM menu_items WHERE id = ANY($1::int[])',
+      [[...new Set(lines.map(l => Number(l.id)))]]);
+    const ingredientsById = new Map(ingRows.map(r => [r.id, parseIngredients(r.ingredients)]));
+
+    const used = new Map();                       // ingredient name -> amount used
+    for (const l of lines) {
+      for (const name of ingredientsById.get(Number(l.id)) || []) {
+        used.set(name, (used.get(name) || 0) + 1);
+      }
+    }
+    if (used.size) {
+      const { rows: updated } = await client.query(
+        `UPDATE inventory_items inv
+            SET quantity = GREATEST(inv.quantity - u.n, 0)
+           FROM unnest($1::text[], $2::int[]) AS u(name, n)
+          WHERE lower(trim(inv.name)) = u.name
+        RETURNING lower(trim(inv.name)) AS name`,
+        [[...used.keys()], [...used.values()]]);
+      const hit = new Set(updated.map(r => r.name));
+      const missing = [...used.keys()].filter(n => !hit.has(n));
+      if (missing.length) {
+        console.warn('Ingredients not found in inventory_items:', missing.join(', '));
+      }
     }
 
     // Re-check so the kiosk knows if another free drink is waiting

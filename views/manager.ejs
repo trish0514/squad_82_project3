@@ -725,7 +725,7 @@
           <% } else { %>
             <div style="margin-top: 16px;">
               <% ingredients.forEach(ing => { %>
-                <form method="post" action="/manager/inventory/update/<%= ing.id %>" class="inventory-form">
+                <form method="post" action="/manager/inventory/update/<%= ing.id %>" class="inventory-form" data-inventory-id="<%= ing.id %>">
                   <span class="inventory-name"><%= ing.name %></span>
 
                   <input
@@ -734,6 +734,7 @@
                     step="0.01"
                     min="0"
                     value="<%= ing.quantity %>"
+                    data-synced="<%= ing.quantity %>"
                     required
                     aria-label="Quantity for <%= ing.name %>">
 
@@ -1236,6 +1237,31 @@
   }
 
   loadWeather();
+
+  // ---------- Live inventory ----------
+  // Orders subtract ingredients on the server, so refresh the quantities here
+  // every few seconds. A box the manager is typing in (or has changed but not
+  // saved yet) is left alone so edits are never overwritten.
+  async function refreshInventory() {
+    try {
+      const r = await fetch('/api/kitchen/inventory');
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const items = await r.json();
+      for (const item of items) {
+        const form = document.querySelector('[data-inventory-id="' + item.id + '"]');
+        if (!form) continue;                       // new item: appears on next page load
+        const input = form.querySelector('input[name="quantity"]');
+        const untouched = Number(input.value) === Number(input.dataset.synced);
+        if (document.activeElement !== input && untouched) {
+          input.value = item.quantity;
+        }
+        if (untouched) input.dataset.synced = item.quantity;
+      }
+    } catch (e) {
+      console.error('Could not refresh inventory:', e);
+    }
+  }
+  setInterval(refreshInventory, 5000);
 
   // ---------- Keep your place after a form reloads the page ----------
   // Report forms scroll to the top of that report's card (so the new
